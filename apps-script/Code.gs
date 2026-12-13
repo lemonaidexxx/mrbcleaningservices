@@ -17,7 +17,7 @@
  * sign-in token for an email that is listed as Active on the Staff tab.
  */
 
-const GOOGLE_CLIENT_ID = 'PASTE_YOUR_CLIENT_ID.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = '1076884967475-0ik9thkqflien716rnek5pmr9hfc8j93.apps.googleusercontent.com';
 const TZ = 'Australia/Sydney';
 const ROLES = ['owner', 'scheduler', 'teamleader', 'cleaner', 'restocker', 'sales'];
 // Who may submit each in-app form (owner always may).

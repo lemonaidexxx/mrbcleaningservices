@@ -4,7 +4,7 @@ window.MRB_CONFIG = {
   // Your Apps Script Web app URL (Deploy > Manage deployments). It ends in /exec.
   API_URL: '',
   // Your Google OAuth Client ID (Google Cloud Console > Credentials). Ends in .apps.googleusercontent.com
-  GOOGLE_CLIENT_ID: '',
+  GOOGLE_CLIENT_ID: '1076884967475-0ik9thkqflien716rnek5pmr9hfc8j93.apps.googleusercontent.com',
 
   BUSINESS: {
     name: 'MRB Cleaning & Services',
