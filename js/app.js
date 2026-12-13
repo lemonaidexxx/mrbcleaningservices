@@ -180,6 +180,20 @@
   }
 
   /* --------------------------------------------------------------- shell */
+  // Simple line icons (drawn for this app), 24×24, stroked with the current text colour.
+  const svg = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    overview: svg('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
+    checks: svg('<rect x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9 4.5V3.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v.7"/><path d="m8.8 13 2.2 2.2 4.4-4.6"/>'),
+    schedule: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17.2h2"/>'),
+    myjobs: svg('<rect x="3.5" y="7" width="17" height="13" rx="2.5"/><path d="M9 7V5.5C9 4.7 9.7 4 10.5 4h3c.8 0 1.5.7 1.5 1.5V7"/><path d="M3.5 12.5h17"/>'),
+    stock: svg('<path d="M12 3 20 7.3v9.4L12 21l-8-4.3V7.3L12 3Z"/><path d="m4 7.3 8 4.4 8-4.4M12 11.7V21"/>'),
+    sales: svg('<path d="M4.5 20V11M10 20V6M15.5 20v-7M21 20V9"/>'),
+    records: svg('<path d="M4 8.5c0-1.1.9-2 2-2h2l1.5-2h5L16 6.5h2c1.1 0 2 .9 2 2V18c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V8.5Z"/><circle cx="12" cy="13" r="3.5"/>'),
+    team: svg('<circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 19.5c.6-3.3 3.1-5.3 6.2-5.3s5.6 2 6.2 5.3"/><path d="M15.5 5.3a3.4 3.4 0 0 1 0 6.4M17.6 14.6c1.9.8 3.2 2.5 3.6 4.9"/>'),
+    refresh: svg('<path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20.5 5v6.5H14"/>'),
+    signout: svg('<path d="M14 4.5h3.5c1.1 0 2 .9 2 2v11c0 1.1-.9 2-2 2H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>'),
+  };
   const TABS = [
     { id: 'overview', label: 'Overview', icon: '◎', ok: () => isOwner() },
     { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'supervisor', 'scheduler') },
@@ -206,18 +220,29 @@
     app.innerHTML = `
       ${S.full ? `<div class="preview-bar" role="status"><span>👁 Previewing as <strong>${esc(u.name)}</strong> · ${esc(u.roles.map(roleLabel).join(', '))}. This is what they see; nothing is saved.</span>
         <button class="btn sm" data-act="exit-preview">Exit preview</button></div>` : ''}
-      <header class="top">
-        <div class="brand"><img src="assets/logo.png" alt=""><span>MRB <b>Staff</b></span></div>
-        ${API.DEMO ? '<span class="pill demo">Demo data</span>' : ''}
-        <div class="who">
-          ${realOwner() ? `<label class="preview-pick"><span class="sr-only">Preview the app as</span><select data-act-preview aria-label="Preview the app as another role">
-            <option value="">👁 Preview as…</option>${previewChoices().map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
-          <span class="avatar sm">${esc(initials(u.name))}</span><span class="who-text"><strong>${esc(u.name)}</strong><small>${esc(u.roles.map(roleLabel).join(', '))}</small></span>
-          <button class="btn ghost sm" data-act="refresh" title="Reload data">↻</button>
-          <button class="btn ghost sm" data-act="signout">Sign out</button></div>
-      </header>
-      <nav class="tabs" aria-label="Sections">${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}"><span class="ti">${t.icon}</span>${esc(t.label)}</button>`).join('')}</nav>
-      <main class="main" id="main">${VIEWS[view]()}</main>
+      <div class="shell">
+        <nav class="rail" aria-label="Sections">
+          <div class="rail-logo"><img src="assets/logo.png" alt="MRB Cleaning &amp; Services"></div>
+          ${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}" aria-label="${esc(t.label)}" ${t.id === view ? 'aria-current="page"' : ''}>${ICON[t.id] || ''}<span class="tl">${esc(t.label)}</span></button>`).join('')}
+          <div class="rail-foot">
+            <button class="tab" data-act="refresh" aria-label="Reload data">${ICON.refresh}<span class="tl">Reload data</span></button>
+            <button class="tab" data-act="signout" aria-label="Sign out">${ICON.signout}<span class="tl">Sign out</span></button>
+          </div>
+        </nav>
+        <div class="panel">
+          <header class="top">
+            <span class="bar-title">${esc((TABS.find((t) => t.id === (view === 'job' ? S.back : view)) || { label: 'Job' }).label)}</span>
+            ${API.DEMO ? '<span class="pill demo">Demo data</span>' : ''}
+            <div class="who">
+              ${realOwner() ? `<label class="preview-pick"><span class="sr-only">Preview the app as</span><select data-act-preview aria-label="Preview the app as another role">
+                <option value="">👁 Preview as…</option>${previewChoices().map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
+              <span class="avatar sm">${esc(initials(u.name))}</span><span class="who-text"><strong>${esc(u.name)}</strong><small>${esc(u.roles.map(roleLabel).join(', '))}</small></span>
+              <button class="icon-btn m-only" data-act="refresh" aria-label="Reload data">${ICON.refresh}</button>
+              <button class="icon-btn m-only" data-act="signout" aria-label="Sign out">${ICON.signout}</button></div>
+          </header>
+          <main class="main" id="main">${VIEWS[view]()}</main>
+        </div>
+      </div>
       <div class="busy-overlay"><div class="spinner"></div><span id="busy-label">Working…</span></div>`;
     after[view] && after[view]();
   }
