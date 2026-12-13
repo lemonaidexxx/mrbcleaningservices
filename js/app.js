@@ -180,20 +180,6 @@
   }
 
   /* --------------------------------------------------------------- shell */
-  // Simple line icons (drawn for this app), 24×24, stroked with the current text colour.
-  const svg = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const ICON = {
-    overview: svg('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
-    checks: svg('<rect x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9 4.5V3.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v.7"/><path d="m8.8 13 2.2 2.2 4.4-4.6"/>'),
-    schedule: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17.2h2"/>'),
-    myjobs: svg('<rect x="3.5" y="7" width="17" height="13" rx="2.5"/><path d="M9 7V5.5C9 4.7 9.7 4 10.5 4h3c.8 0 1.5.7 1.5 1.5V7"/><path d="M3.5 12.5h17"/>'),
-    stock: svg('<path d="M12 3 20 7.3v9.4L12 21l-8-4.3V7.3L12 3Z"/><path d="m4 7.3 8 4.4 8-4.4M12 11.7V21"/>'),
-    sales: svg('<path d="M4.5 20V11M10 20V6M15.5 20v-7M21 20V9"/>'),
-    records: svg('<path d="M4 8.5c0-1.1.9-2 2-2h2l1.5-2h5L16 6.5h2c1.1 0 2 .9 2 2V18c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V8.5Z"/><circle cx="12" cy="13" r="3.5"/>'),
-    team: svg('<circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 19.5c.6-3.3 3.1-5.3 6.2-5.3s5.6 2 6.2 5.3"/><path d="M15.5 5.3a3.4 3.4 0 0 1 0 6.4M17.6 14.6c1.9.8 3.2 2.5 3.6 4.9"/>'),
-    refresh: svg('<path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20.5 5v6.5H14"/>'),
-    signout: svg('<path d="M14 4.5h3.5c1.1 0 2 .9 2 2v11c0 1.1-.9 2-2 2H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>'),
-  };
   const TABS = [
     { id: 'overview', label: 'Overview', icon: '◎', ok: () => isOwner() },
     { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'supervisor', 'scheduler') },
@@ -218,15 +204,15 @@
     const view = S.view === 'job' ? 'job' : (tabs().some((t) => t.id === S.view) ? S.view : defaultView());
     S.view = view;
     app.innerHTML = `
-      ${S.full ? `<div class="preview-bar" role="status"><span>👁 Previewing as <strong>${esc(u.name)}</strong> · ${esc(u.roles.map(roleLabel).join(', '))}. This is what they see; nothing is saved.</span>
+      ${S.full ? `<div class="preview-bar" role="status"><span>Previewing as <strong>${esc(u.name)}</strong> · ${esc(u.roles.map(roleLabel).join(', '))}. This is what they see; nothing is saved.</span>
         <button class="btn sm" data-act="exit-preview">Exit preview</button></div>` : ''}
       <div class="shell">
         <nav class="rail" aria-label="Sections">
-          <div class="rail-logo"><img src="assets/logo.png" alt="MRB Cleaning &amp; Services"></div>
-          ${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}" aria-label="${esc(t.label)}" ${t.id === view ? 'aria-current="page"' : ''}>${ICON[t.id] || ''}<span class="tl">${esc(t.label)}</span></button>`).join('')}
+          <div class="rail-logo"><img src="assets/logo.png" alt=""><span>MRB <b>Staff</b></span></div>
+          ${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}" ${t.id === view ? 'aria-current="page"' : ''}><span class="tl">${esc(t.label)}</span></button>`).join('')}
           <div class="rail-foot">
-            <button class="tab" data-act="refresh" aria-label="Reload data">${ICON.refresh}<span class="tl">Reload data</span></button>
-            <button class="tab" data-act="signout" aria-label="Sign out">${ICON.signout}<span class="tl">Sign out</span></button>
+            <button class="tab" data-act="refresh"><span class="tl">Reload data</span></button>
+            <button class="tab" data-act="signout"><span class="tl">Sign out</span></button>
           </div>
         </nav>
         <div class="panel">
@@ -235,17 +221,94 @@
             ${API.DEMO ? '<span class="pill demo">Demo data</span>' : ''}
             <div class="who">
               ${realOwner() ? `<label class="preview-pick"><span class="sr-only">Preview the app as</span><select data-act-preview aria-label="Preview the app as another role">
-                <option value="">👁 Preview as…</option>${previewChoices().map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
+                <option value="">Preview as…</option>${previewChoices().map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
               <span class="avatar sm">${esc(initials(u.name))}</span><span class="who-text"><strong>${esc(u.name)}</strong><small>${esc(u.roles.map(roleLabel).join(', '))}</small></span>
-              <button class="icon-btn m-only" data-act="refresh" aria-label="Reload data">${ICON.refresh}</button>
-              <button class="icon-btn m-only" data-act="signout" aria-label="Sign out">${ICON.signout}</button></div>
+              <button class="btn ghost sm m-only" data-act="signout">Sign out</button></div>
           </header>
           <main class="main" id="main">${VIEWS[view]()}</main>
         </div>
       </div>
       <div class="busy-overlay"><div class="spinner"></div><span id="busy-label">Working…</span></div>`;
     after[view] && after[view]();
+    enhanceTables(view);
   }
+
+
+  /* ------------------------------------------- table views: columns, sort, filter */
+  const TV_KEY = 'mrb_table_views';
+  const tvAll = (() => { try { return JSON.parse(localStorage.getItem(TV_KEY)) || {}; } catch (e) { return {}; } })();
+  const tvSave = () => { try { localStorage.setItem(TV_KEY, JSON.stringify(tvAll)); } catch (e) { /* storage full or blocked */ } };
+  const cellVal = (td) => {
+    const raw = ((td && (td.dataset.sort != null ? td.dataset.sort : td.textContent)) || '').trim();
+    const n = raw.replace(/[$,\s]/g, '').match(/^-?\d+(\.\d+)?/);
+    return n && /^[-$\d]/.test(raw) ? Number(n[0]) : raw.toLowerCase();
+  };
+  function enhanceTables(view) {
+    document.querySelectorAll('#main table').forEach((t) => {
+      if (t.classList.contains('mini-t') || !t.tHead || !t.tBodies[0]) return;
+      const heads = [...t.tHead.rows[0].cells];
+      const body = t.tBodies[0];
+      const rows = [...body.rows].filter((r) => r.cells.length === heads.length);
+      if (!rows.length) return;
+      const orig = rows.slice();
+      const labels = heads.map((h) => ((h.childNodes[0] && h.childNodes[0].textContent) || '').trim());
+      const key = view + '|' + labels.join('|');
+      const st = tvAll[key] || (tvAll[key] = { hide: [], sort: null, dir: 1 });
+      const bar = document.createElement('div');
+      bar.className = 'tv-bar';
+      bar.innerHTML = `<input type="search" class="tv-q" placeholder="Filter rows" aria-label="Filter rows">
+        <label class="tv-sort"><span>Sort by</span><select aria-label="Sort by"><option value="">Default order</option>${labels.map((l, i) => l ? `<option value="${i}">${esc(l)}</option>` : '').join('')}</select></label>
+        <button type="button" class="btn sm ghost tv-dir"></button>
+        <details class="tv-cols"><summary class="btn sm ghost">Columns</summary><div class="tv-menu">${labels.map((l, i) => l ? `<label class="check"><input type="checkbox" value="${i}"> ${esc(l)}</label>` : '').join('')}<button type="button" class="link-btn tv-reset">Reset view</button></div></details>`;
+      (t.closest('.table-wrap') || t).before(bar);
+      const sel = bar.querySelector('select'), dirBtn = bar.querySelector('.tv-dir'), q = bar.querySelector('.tv-q');
+      const sync = () => {
+        sel.value = st.sort == null ? '' : String(st.sort);
+        dirBtn.textContent = st.dir > 0 ? 'Ascending' : 'Descending';
+        dirBtn.disabled = st.sort == null;
+        bar.querySelectorAll('.tv-menu input').forEach((c) => { c.checked = !st.hide.includes(Number(c.value)); });
+      };
+      const apply = () => {
+        heads.forEach((h, i) => {
+          const hidden = st.hide.includes(i);
+          h.hidden = hidden;
+          rows.forEach((r) => { r.cells[i].hidden = hidden; });
+          if (labels[i]) h.setAttribute('aria-sort', st.sort === i ? (st.dir > 0 ? 'ascending' : 'descending') : 'none');
+        });
+        const order = st.sort == null || !labels[st.sort] ? orig : rows.slice().sort((a, b) => {
+          const x = cellVal(a.cells[st.sort]), y = cellVal(b.cells[st.sort]);
+          return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * st.dir;
+        });
+        order.forEach((r) => body.appendChild(r));
+        const term = q.value.trim().toLowerCase();
+        rows.forEach((r) => r.classList.toggle('hide', !!term && !r.textContent.toLowerCase().includes(term)));
+        sync();
+        tvSave();
+      };
+      heads.forEach((h, i) => {
+        if (!labels[i]) return;
+        h.classList.add('sortable');
+        h.tabIndex = 0;
+        h.title = 'Sort by ' + labels[i];
+        const go = () => { st.dir = st.sort === i ? -st.dir : 1; st.sort = i; apply(); };
+        h.addEventListener('click', go);
+        h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+      });
+      sel.addEventListener('change', () => { st.sort = sel.value === '' ? null : Number(sel.value); st.dir = 1; apply(); });
+      dirBtn.addEventListener('click', () => { st.dir = -st.dir; apply(); });
+      q.addEventListener('input', apply);
+      bar.querySelectorAll('.tv-menu input').forEach((c) => c.addEventListener('change', () => {
+        const hide = [...bar.querySelectorAll('.tv-menu input')].filter((x) => !x.checked).map((x) => Number(x.value));
+        if (hide.length >= labels.filter(Boolean).length) { c.checked = true; return; } // keep at least one column
+        st.hide = hide; apply();
+      }));
+      bar.querySelector('.tv-reset').addEventListener('click', () => { st.hide = []; st.sort = null; st.dir = 1; q.value = ''; apply(); });
+      apply();
+    });
+  }
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('.tv-cols[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+  });
 
   /* -------------------------------------------------------------- views */
   const after = {};
@@ -296,7 +359,7 @@
       return `
         <h1 class="page-title">Site checks</h1>
         <p class="muted">You are signed in as <strong>${esc(me().roles.map(roleLabel).join(', '))}</strong>. ${forms.length ? 'These are the forms for your role:' : 'Your role views reports but does not fill in these forms.'}</p>
-        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><span class="li">${d.icon}</span><strong>${esc(d.title)}</strong><small>${esc(d.intro.split('.')[0])}.</small><small class="who-fills">Filled in by: ${esc(d.roles.map(roleLabel).join(', '))}</small></button>`).join('')}</div>
+        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong><small>${esc(d.intro.split('.')[0])}.</small><small class="who-fills">Filled in by: ${esc(d.roles.map(roleLabel).join(', '))}</small></button>`).join('')}</div>
         ${reviewCard()}
         <section class="card"><h2>Today at each site</h2>${siteStatusTable()}</section>
         <section class="card"><div class="page-head"><h2>Submitted reports</h2>
@@ -341,7 +404,7 @@
       const clock = myClock();
       return `
         <div class="page-head"><h1 class="page-title">My jobs</h1>
-          ${Forms.DEFS.service.roles.some((r) => has(r)) ? '<button class="btn ghost" data-act="open-form" data-form="service">★ Cleaning service report</button>' : ''}</div>
+          ${Forms.DEFS.service.roles.some((r) => has(r)) ? '<button class="btn ghost" data-act="open-form" data-form="service">Cleaning service report</button>' : ''}</div>
         <section class="card clock-card ${clock ? 'in' : ''}">
           <div><h2>${clock ? 'You are clocked in' : 'You are clocked out'}</h2>
           <p class="muted">${clock ? 'Since ' + esc(niceTime(clock.timestamp)) + (clock.jobId ? ' · ' + esc(jobLabel(clock.jobId)) : '') : 'Clock in when you arrive at a job. Your location is saved with it.'}</p></div>
@@ -376,8 +439,8 @@
           ${canWork ? `<section class="card"><h2>On site</h2>
             <div class="actions">
               ${assigned ? (hereIn ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(j.jobId)}">Clock out</button>` : `<button class="btn" data-act="clock" data-type="in" data-job="${esc(j.jobId)}" ${clock ? 'disabled title="Clock out of your other job first"' : ''}>Clock in here</button>`) : ''}
-              <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">📷 Take geotagged photo</button>
-              ${j.status !== 'Completed' ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">✍ Customer sign-off</button>` : ''}
+              <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">Take geotagged photo</button>
+              ${j.status !== 'Completed' ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
             </div>
             <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('scheduler')).map((s) => `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
             ${S.data.inventory.length ? `<button class="link-btn" data-act="use-stock" data-job="${esc(j.jobId)}">Log supplies used on this job</button>` : ''}
@@ -395,7 +458,7 @@
       const low = inv.filter((i) => Number(i.qty) <= Number(i.minQty));
       return `
         <div class="page-head"><h1 class="page-title">Stock</h1><div class="row">
-          ${has('teamleader', 'restocker', 'supervisor') ? '<button class="btn ghost" data-act="open-form" data-form="stock">▤ Stock count</button>' : ''}
+          ${has('teamleader', 'restocker', 'supervisor') ? '<button class="btn ghost" data-act="open-form" data-form="stock">Stock count</button>' : ''}
           ${has('restocker') ? '<button class="btn" data-act="edit-item">+ New item</button>' : ''}</div></div>
         <div class="row site-tabs">${sites.map((s) => `<button class="chip ${s === S.stockSite ? 'on' : ''}" data-act="stock-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>
         <div class="kpis">${kpi('Items', inv.length, 'tracked at ' + S.stockSite)}${kpi('Low stock', low.length, low.length ? 'need reordering' : 'all good', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? 'by ' + r.name : 'no count yet'; })())}</div>
@@ -449,14 +512,14 @@
             <td class="row-actions"><button class="btn sm ghost" data-act="edit-staff" data-email="${esc(s.email)}">Edit</button></td></tr>`; }).join('')}
         </tbody></table></div></section>
         <section class="card"><h2>What each role can do</h2>
-          <p class="small muted">Use <strong>👁 Preview as…</strong> at the top to see the app exactly as each role sees it.</p>
+          <p class="small muted">Use <strong>Preview as…</strong> at the top to see the app exactly as each role sees it.</p>
           <div class="table-wrap"><table class="roles-t"><thead><tr><th>Role</th><th>What they do</th><th>Forms they fill in</th><th>Pages</th><th></th></tr></thead><tbody>
           ${API.ROLES.map((r) => {
             const forms = Object.values(Forms.DEFS).filter((d) => d.roles.includes(r) || r === 'owner').map((d) => d.title);
             const pages = TABS.filter((t) => roleSees(r, t)).map((t) => t.label);
             const first = S.data.staff.find((s) => s.active && s.roles.includes(r) && r !== 'owner');
             return `<tr><td><strong>${esc(roleLabel(r))}</strong></td><td>${esc(ROLE_INFO[r].desc)}</td><td>${esc(forms.join(', ') || '—')}</td><td>${esc(pages.join(', '))}</td>
-              <td>${r !== 'owner' ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc(r + '|' + (first ? first.email : ''))}">👁 Preview</button>` : ''}</td></tr>`;
+              <td>${r !== 'owner' ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc(r + '|' + (first ? first.email : ''))}">Preview</button>` : ''}</td></tr>`;
           }).join('')}</tbody></table></div></section>`;
     },
   };
@@ -505,7 +568,7 @@
     if (!canReview()) return '';
     return `<section class="card ${q.length ? 'warn-card' : ''}"><h2>Waiting for your review (${q.length})</h2>
       <p class="small muted">Supervisor shift reports, client reports, service reports and urgent checks. Open one to review it${isOwner() ? '' : ' (you cannot review your own)'}.</p>
-      ${q.length ? reportList(q) : '<p class="empty">Nothing waiting. 👍</p>'}
+      ${q.length ? reportList(q) : '<p class="empty">Nothing waiting.</p>'}
       ${s.length ? `<h3 class="rsec">Reviewed, ready to send to the client (${s.length})</h3>${reportList(s)}` : ''}</section>`;
   }
   function reportList(list) {
@@ -550,8 +613,8 @@
         ${r.reviewedBy ? `<dt>Follow up closed</dt><dd>${esc(r.followUpClosed || '—')}${r.closeOutRef ? ' · ref ' + esc(r.closeOutRef) : ''}</dd>${r.reviewNote ? `<dt>Review note</dt><dd>${esc(r.reviewNote)}</dd>` : ''}` : ''}
         ${clientFacing ? `<dt>Date sent</dt><dd>${r.sentAt ? `${esc(niceTime(r.sentAt))} by ${esc(r.sentBy)}${r.sentTo ? ' to ' + esc(r.sentTo) : ''}` : '<span class="muted">Not sent</span>'}</dd>` : ''}</dl>
       <div class="actions">
-        ${mayReview && !r.reviewedBy ? `<button class="btn ok" data-act="review-report" data-id="${esc(r.reportId)}">✔ Review this report</button>` : ''}
-        ${canReview() && clientFacing && r.reviewedBy && !r.sentAt ? `<button class="btn" data-act="send-report" data-id="${esc(r.reportId)}">✉ Mark as sent to client</button>` : ''}
+        ${mayReview && !r.reviewedBy ? `<button class="btn ok" data-act="review-report" data-id="${esc(r.reportId)}">Review this report</button>` : ''}
+        ${canReview() && clientFacing && r.reviewedBy && !r.sentAt ? `<button class="btn" data-act="send-report" data-id="${esc(r.reportId)}">Mark as sent to client</button>` : ''}
         ${canReview() && own && !isOwner() && !r.reviewedBy ? '<small class="muted">Another supervisor or the manager must review your own report.</small>' : ''}
       </div></section>`;
     modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''} · <span class="pill">${esc(reviewState(r))}</span></p>
@@ -760,7 +823,7 @@
       <p class="muted">The photo gets a bar with the address, GPS, accuracy, date and time, your name and this device. You'll see it before it's saved.</p>
       <label>Caption (optional)<input id="ph-caption" placeholder="e.g. Kitchen before, Bathroom after"></label>
       <input type="file" id="ph-file" accept="image/*" capture="environment" hidden>
-      <div class="form-actions"><button class="btn" id="ph-open">📷 Open camera</button></div>
+      <div class="form-actions"><button class="btn" id="ph-open">Open camera</button></div>
       <div id="ph-preview"></div></div>`, { noFocus: true });
     const input = m.querySelector('#ph-file');
     m.querySelector('#ph-open').addEventListener('click', () => input.click());

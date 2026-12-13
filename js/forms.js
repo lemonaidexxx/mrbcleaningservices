@@ -401,7 +401,7 @@
     const st = { def, type, ctx, reportId: 'R-' + new Date().toLocaleDateString('en-CA').replace(/-/g, '').slice(2) + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(), photos: {}, pairs: {}, pads: {} };
     const body = `<form class="form report-form" novalidate>
       <p class="muted">${esc(def.intro)}</p>
-      ${def.autofill ? '<div class="autofill-bar"><button type="button" class="btn" data-autofill="1">⤓ Fill in from today\'s site checks</button><small>Uses the closing inspection, supervisor shift report and stock levels for the site and date below. Check everything before you submit.</small></div>' : ''}
+      ${def.autofill ? '<div class="autofill-bar"><button type="button" class="btn" data-autofill="1">Fill in from today\'s site checks</button><small>Uses the closing inspection, supervisor shift report and stock levels for the site and date below. Check everything before you submit.</small></div>' : ''}
       ${def.sections.map((s, i) => `<section class="fsec" data-sec="${i}" ${s.showIf ? `data-show-field="${s.showIf.field}" data-show-is="${esc(s.showIf.is)}"` : ''}>
         <h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}
         ${s.fields.map((f) => fieldHtml(f, st)).join('')}</section>`).join('')}
@@ -475,7 +475,7 @@
       }
       case 'photos':
         return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>${hint}
-          <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">📷 Take photo</button></div>`;
+          <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">Take photo</button></div>`;
       case 'pairs':
         return `<div class="fpairs" data-field="${f.id}"><div data-pairs="${f.id}"></div>${f.required ? '<small>At least one before and after photo is required.</small>' : ''}
           <button type="button" class="btn sm ghost" data-addpair="${f.id}">+ Add before/after pair</button></div>`;
@@ -607,7 +607,7 @@
     box.innerHTML = st.pairs[f.id].map((p, i) => `<div class="pair"><div class="pair-photos">
       ${['before', 'after'].map((side) => `<div class="pair-slot"><div class="flabel">${side.toUpperCase()} PHOTO ${i + 1}</div>
         ${p[side] ? `<img src="${p[side].preview}" alt="${side} photo ${i + 1}">` : ''}
-        <button type="button" class="btn sm ${p[side] ? 'ghost' : ''}" data-pairsnap="${f.id}|${i}|${side}">📷 ${p[side] ? 'Retake' : 'Take ' + side}</button></div>`).join('')}</div>
+        <button type="button" class="btn sm ${p[side] ? 'ghost' : ''}" data-pairsnap="${f.id}|${i}|${side}">${p[side] ? 'Retake' : 'Take ' + side}</button></div>`).join('')}</div>
       <div class="cols2"><label>${esc(f.left)}<input data-l value="${esc((keep[i] || {}).l || '')}"></label><label>${esc(f.right)}<input data-r value="${esc((keep[i] || {}).r || '')}"></label></div></div>`).join('');
   }
   function renderThumbs(st, fid) {
