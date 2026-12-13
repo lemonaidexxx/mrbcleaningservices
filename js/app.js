@@ -92,7 +92,7 @@
           <div class="demo-people">${API.Demo.people().map((p) => `<button class="person" data-act="demo-login" data-email="${esc(p.email)}">
             <span class="avatar">${esc(initials(p.name))}</span><span><strong>${esc(p.name)}</strong><small>${esc(p.roles.map(roleLabel).join(' + '))}</small></span></button>`).join('')}</div>
           <button class="link-btn" data-act="demo-reset">Reset demo data</button>`
-        : `<p>Sign in with the Google account a Super Admin added to the staff list.</p><div id="gsi-btn" class="gsi"></div>`}
+        : `<p>Sign in with your work Google account.</p><p class="muted small">Can't get in? Ask your manager to add you.</p><div id="gsi-btn" class="gsi"></div>`}
         <p class="small muted"><a href="index.html">← Back to website</a></p>
       </div></div>`;
     if (!demo) initGoogle();
@@ -107,11 +107,11 @@
         window.__gsiInit = true;
       }
       google.accounts.id.disableAutoSelect();
-      const el = $('#gsi-btn'); if (el) google.accounts.id.renderButton(el, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with' });
+      const el = $('#gsi-btn'); if (el) google.accounts.id.renderButton(el, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: 'en' });
     };
     if (window.google && google.accounts) return go();
     const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = go;
+    s.src = 'https://accounts.google.com/gsi/client?hl=en'; s.async = true; s.onload = go;
     document.head.appendChild(s);
   }
 
