@@ -52,6 +52,14 @@
   ];
   const NA_ITEMS = ['Offices — Daily detailed office cleaning completed', 'Special Jobs — Special tasks completed and equipment packed away'];
 
+  const AREAS = ['Entry and reception', 'Office and work areas', 'Kitchen and break area', 'Toilets and amenities', 'Common areas', 'Waste and recycling', 'Meeting rooms', 'Stairwell', 'Lift', 'Car park', 'Storeroom'];
+  const ROLE_AREAS = ['General cleaning', 'Team Leader', 'Toilets and amenities', 'Kitchen and break area', 'Office and work areas', 'Entry and reception', 'Floors and vacuuming', 'Waste and recycling', 'Glass and windows', 'Restocking', 'Common areas'];
+  const SAFETY_NOTES = ['No action needed', 'Reported to supervisor', 'Restocked / replaced', 'Wet floor signs placed', 'Area cordoned off', 'Client notified', 'Repair requested', 'Follow up next shift'];
+  const BEFORE_PHRASES = ['Dirty floor', 'Stained surface', 'Overflowing bin', 'Spill', 'Damage found', 'Marks on walls', 'Bad odour', 'Supplies empty'];
+  const AFTER_PHRASES = ['Cleaned and dried', 'Stain removed', 'Bin emptied and relined', 'Spill cleaned – area safe', 'Reported for repair', 'Restocked', 'Odour treated', 'Area ready for use'];
+  const PHOTO_DESC = ['Completed work', 'Damage found', 'Hazard', 'Spill cleaned', 'Supplies restocked', 'Equipment fault', 'Client request done', 'Area secured at end of shift'];
+  const PHOTO_REL = ['Incident or hazard', 'Client request', 'Cleaning task', 'Handover item', 'Maintenance request', 'None'];
+
   const isNone = (s) => !String(s || '').trim() || /^none\.?$/i.test(String(s).trim());
   const rowsFilled = (rows) => (rows || []).filter((r) => Object.values(r).some((v) => String(v || '').trim()));
 
@@ -142,7 +150,7 @@
           { id: 'start', type: 'time', label: 'Start time' },
           { id: 'finish', type: 'time', label: 'Finish time', default: 'now' },
           { id: 'supervisor', type: 'text', label: 'Supervisor', default: 'me', readonly: true },
-          { id: 'reportRef', type: 'text', label: 'Report number', hint: 'Optional' },
+          { id: 'reportRef', type: 'text', label: 'Report number', default: 'reportId', readonly: true },
           { id: 'weather', type: 'text', label: 'Weather if relevant' },
         ] },
         { title: 'Shift Status Summary', note: 'Complete first so management can scan the report quickly.', fields: [
@@ -153,12 +161,12 @@
         ] },
         { title: 'Cleaner Attendance and Time Record', note: 'Filled in from today\'s clock-ins at this site. Check and adjust.', fields: [
           { id: 'attendance', type: 'table', label: 'Attendance', prefill: 'attendance', addLabel: 'Add cleaner', columns: [
-            { id: 'name', label: 'Cleaner name' }, { id: 'area', label: 'Role or area' }, { id: 'rostered', label: 'Rostered', type: 'time' },
+            { id: 'name', label: 'Cleaner name', type: 'staffSelect' }, { id: 'area', label: 'Role or area', type: 'pickAdd', options: ROLE_AREAS }, { id: 'rostered', label: 'Rostered', type: 'time' },
             { id: 'in', label: 'Clock in', type: 'time' }, { id: 'break', label: 'Break (min)', type: 'number' }, { id: 'out', label: 'Clock out', type: 'time' },
-            { id: 'hours', label: 'Hours', computed: 'hours' }, { id: 'initial', label: 'Initial' }] },
+            { id: 'hours', label: 'Hours', computed: 'hours' }, { id: 'initial', label: 'Supervisor sign-off', type: 'initial' }] },
           { id: 'attendanceExceptions', type: 'table', label: 'Attendance exceptions', rows: 0, addLabel: 'Add exception', columns: [
-            { id: 'name', label: 'Name' }, { id: 'exception', label: 'Exception', type: 'select', options: ['Late', 'Absent', 'Left early'] },
-            { id: 'action', label: 'Action taken' }, { id: 'replacement', label: 'Replacement or approval' }] },
+            { id: 'name', label: 'Name', type: 'staffSelect' }, { id: 'exception', label: 'Exception', type: 'select', options: ['Late', 'Absent', 'Left early'] },
+            { id: 'action', label: 'Action taken', wide: true }, { id: 'replacement', label: 'Replacement or approval', wide: true }] },
         ] },
         { title: 'Pre Shift Site and Safety Check', fields: [
           { id: 'safety', type: 'checklist', label: 'Safety check', options: ['OK', 'Issue', 'Not applicable'], notes: true, required: true, items: [
@@ -174,9 +182,9 @@
             { area: 'Common areas', task: 'Dust mop vacuum spot clean' },
             { area: 'Waste and recycling', task: 'Separate remove liners clean bins' },
             { area: 'Scheduled or external task', task: '' }],
-          columns: [{ id: 'area', label: 'Area or location' }, { id: 'task', label: 'Task' },
+          columns: [{ id: 'area', label: 'Area or location', list: AREAS }, { id: 'task', label: 'Task', wide: true },
             { id: 'status', label: 'Status', type: 'select', options: ['Done', 'Partial', 'Not done'] }, { id: 'cleaner', label: 'Cleaner', type: 'staff' },
-            { id: 'time', label: 'Time checked', type: 'time' }, { id: 'notes', label: 'Quality or notes' }] },
+            { id: 'time', label: 'Time checked', type: 'time' }, { id: 'notes', label: 'Quality or notes', wide: true }] },
         ] },
         { title: 'Supervisor Quality Inspection', fields: [
           { id: 'quality', type: 'checks', label: 'Passed', options: ['Floors and edges passed', 'Touchpoints passed', 'Bins and liners passed', 'Amenities passed', 'Glass and stainless passed', 'Presentation and odour passed'] },
@@ -185,36 +193,35 @@
           { id: 'chemicals', type: 'table', label: 'Items', rows: 0, addLabel: 'Add item', columns: [
             { id: 'item', label: 'Item', type: 'stockItem' }, { id: 'opening', label: 'Opening qty', type: 'number' }, { id: 'used', label: 'Used', type: 'number' },
             { id: 'balance', label: 'Balance', type: 'number' }, { id: 'condition', label: 'Condition', type: 'select', options: ['OK', 'Low', 'Fault'] },
-            { id: 'action', label: 'Action required' }] },
+            { id: 'action', label: 'Action required', wide: true }] },
         ] },
         { title: 'Incident, Hazard, Damage or Near Miss', note: 'One row for each event; escalate under company procedure. Leave empty if none.', fields: [
           { id: 'incidents', type: 'table', label: 'Events', rows: 0, addLabel: 'Add event', columns: [
             { id: 'type', label: 'Event type', type: 'select', options: ['Injury', 'Hazard', 'Near miss', 'Damage', 'Security'] }, { id: 'time', label: 'Time', type: 'time' },
-            { id: 'location', label: 'Exact location' }, { id: 'people', label: 'People involved' }, { id: 'what', label: 'What happened' },
-            { id: 'action', label: 'Immediate action taken' }, { id: 'notified', label: 'Who was notified and when' }, { id: 'reference', label: 'Further action / ref no.' }] },
+            { id: 'location', label: 'Exact location', list: AREAS }, { id: 'people', label: 'People involved' },
+            { id: 'what', label: 'What happened', type: 'textarea', wide: true }, { id: 'action', label: 'Immediate action taken', type: 'textarea', wide: true },
+            { id: 'notified', label: 'Who was notified and when', wide: true }, { id: 'reference', label: 'Further action / ref no.', wide: true }] },
           { id: 'incidentChecks', type: 'checks', label: 'If there was an event', options: ['Incident form completed', 'Photos attached', 'Area isolated', 'Client notified', 'Management notified'] },
         ] },
         { title: 'Client Request, Complaint or Feedback', fields: [
           { id: 'requests', type: 'table', label: 'Requests', rows: 0, addLabel: 'Add request', columns: [
-            { id: 'time', label: 'Time', type: 'time' }, { id: 'contact', label: 'Contact person' }, { id: 'request', label: 'Request, feedback or complaint' },
-            { id: 'response', label: 'Response or commitment' }, { id: 'owner', label: 'Owner and due date' }] },
+            { id: 'time', label: 'Time', type: 'time' }, { id: 'contact', label: 'Contact person' }, { id: 'request', label: 'Request, feedback or complaint', type: 'textarea', wide: true },
+            { id: 'response', label: 'Response or commitment', wide: true }, { id: 'owner', label: 'Owner and due date', wide: true }] },
         ] },
         { title: 'Access, Security and End of Shift Check', fields: [
           { id: 'security', type: 'checks', label: 'Completed', options: ['Keys and tags returned', 'Doors and windows secured', 'Alarm set', 'Lights and equipment off', 'Waste removed'] },
           { id: 'securityException', type: 'text', label: 'Security exception', default: 'None' },
-          { id: 'securityNotified', type: 'text', label: 'Person notified (name and time)' },
+          { id: 'securityNotifiedName', type: 'text', label: 'Person notified', list: 'staff' },
+          { id: 'securityNotifiedTime', type: 'time', label: 'Time notified' },
         ] },
         { title: 'Before and After Photo Record', note: 'Clear photos from the same angle, with a short caption.', fields: [
-          { id: 'beforeAfter', type: 'pairs', left: 'Location and issue', right: 'Action and result' },
-          { id: 'extraPhotos', type: 'photos', kind: 'extra', label: 'Additional photos' },
-          { id: 'photoRefs', type: 'table', label: 'Additional photo references', rows: 0, addLabel: 'Add photo reference', columns: [
-            { id: 'number', label: 'Photo number' }, { id: 'time', label: 'Time', type: 'time' }, { id: 'location', label: 'Location' },
-            { id: 'description', label: 'Description' }, { id: 'related', label: 'Related incident or task' }] },
+          { id: 'beforeAfter', type: 'pairs', left: 'Issue before', right: 'Action and result' },
+          { id: 'extraPhotos', type: 'photolog', kind: 'extra', label: 'Additional photos', hint: 'Each photo records its time and location. Add a description.' },
         ] },
         { title: 'Handover and Outstanding Actions', note: 'List only unresolved matters; specify who will handle each item.', fields: [
           { id: 'handover', type: 'table', label: 'Actions', rows: 0, addLabel: 'Add handover item', columns: [
-            { id: 'priority', label: 'Priority', type: 'select', options: ['High', 'Med', 'Low'] }, { id: 'item', label: 'Outstanding item or risk' },
-            { id: 'next', label: 'Next action' }, { id: 'assigned', label: 'Assigned to', type: 'staff' }, { id: 'due', label: 'Due', type: 'date' },
+            { id: 'priority', label: 'Priority', type: 'select', options: ['High', 'Med', 'Low'] }, { id: 'item', label: 'Outstanding item or risk', wide: true },
+            { id: 'next', label: 'Next action', wide: true }, { id: 'assigned', label: 'Assigned to', type: 'staff' }, { id: 'due', label: 'Due', type: 'date' },
             { id: 'status', label: 'Status', type: 'select', options: ['Open', 'Done'] }] },
         ] },
         { title: 'Notes for the Next Shift', fields: [
@@ -224,8 +231,9 @@
           { id: 'declaration', type: 'declaration', text: 'I confirm this report is accurate to the best of my knowledge, urgent matters were escalated, and the next shift or manager received the handover where required.', required: true },
           { id: 'completedBy', type: 'text', label: 'Completed by', default: 'me', readonly: true },
           { id: 'position', type: 'text', label: 'Position', default: 'Site Supervisor' },
-          { id: 'handoverTo', type: 'text', label: 'Handover received by (full name)' },
+          { id: 'handoverTo', type: 'handover', label: 'Handover received by' },
           { id: 'handoverAt', type: 'datetime-local', label: 'Received at' },
+          { id: 'selfie', type: 'selfie', label: 'Sign-off selfie', required: true, hint: 'Take a selfie to confirm it is you signing off.' },
           { id: 'signature', type: 'signature', label: 'Signature', required: true },
         ] },
       ],
@@ -410,7 +418,9 @@
   function open(type, ctx) {
     const def = DEFS[type];
     const st = { def, type, ctx, reportId: 'R-' + new Date().toLocaleDateString('en-CA').replace(/-/g, '').slice(2) + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(), photos: {}, pairs: {}, pads: {} };
+    const dl = (id, list) => `<datalist id="${id}">${list.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>`;
     const body = `<form class="form report-form" novalidate>
+      <div hidden>${dl('dl_areas', AREAS)}${dl('dl_photo_desc', PHOTO_DESC)}${dl('dl_photo_rel', PHOTO_REL)}${dl('dl_safety_notes', SAFETY_NOTES)}${dl('dl_staff', ctx.staffNames())}</div>
       ${def.autofill ? '<div class="autofill-bar"><button type="button" class="btn" data-autofill="1">Fill in from today\'s site checks</button></div>' : ''}
       ${def.sections.map((s, i) => `<section class="fsec" data-sec="${i}" ${s.showIf ? `data-show-field="${s.showIf.field}" data-show-is="${esc(s.showIf.is)}"` : ''}>
         <h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>
@@ -422,16 +432,19 @@
     // pairs start with one empty pair
     def.sections.forEach((s) => s.fields.forEach((f) => {
       if (f.type === 'pairs') { st.pairs[f.id] = []; addPair(st, f); }
-      if (f.type === 'photos') st.photos[f.id] = [];
+      if (['photos', 'photolog', 'selfie'].includes(f.type)) st.photos[f.id] = [];
       if (f.type === 'signature') st.pads[f.id] = Field.signaturePad(form.querySelector(`[data-sig="${f.id}"]`));
     }));
     form.addEventListener('change', (e) => { updateVisibility(st); onChange(st, e.target); });
-    form.addEventListener('input', (e) => { if (e.target.closest('tr[data-row]')) computeRow(e.target.closest('tr[data-row]')); });
+    form.addEventListener('input', (e) => {
+      if (e.target.closest('[data-row]')) computeRow(e.target.closest('[data-row]'));
+      if (e.target.dataset.pm) { const [fid, i] = e.target.dataset.pi.split('|'); const p = st.photos[fid][Number(i)]; if (p) p.meta[e.target.dataset.pm] = e.target.value; }
+    });
     form.addEventListener('click', (e) => onClick(st, e));
     form.addEventListener('submit', (e) => { e.preventDefault(); submit(st); });
     Object.entries(ctx.preset || {}).forEach(([id, val]) => { setValue(st, findField(def, id), val); const q = form.querySelector(`[data-field="${id}"]`); if (q) q.classList.add('hide'); });
     updateVisibility(st);
-    form.querySelectorAll('tr[data-row]').forEach(computeRow);
+    form.querySelectorAll('[data-row]').forEach(computeRow);
   }
 
   function defaultValue(f, st) {
@@ -439,6 +452,7 @@
     if (f.default === 'me') return c.me.name;
     if (f.default === 'today') return new Date().toLocaleDateString('en-CA');
     if (f.default === 'now') return nowHM();
+    if (f.default === 'reportId') return st.reportId;
     if (f.default === 'onShift') return c.onShiftNames().join(', ');
     if (f.default === 'lowFromCounts') return '';
     return f.default || '';
@@ -453,8 +467,9 @@
 
   const ISSUE_PHRASES = ['Area in use – could not access', 'No supplies – restock requested', 'Equipment fault – reported', 'Damage found – reported to supervisor', 'Will finish next shift', 'Reported to management'];
   const isIssue = (v) => /Not completed|Issue/.test(v || '');
-  function issueBox(key) {
+  function issueBox(key, photoOnly) {
     const id = key.replace(/^f_/, '') + '_note';
+    if (photoOnly) return `<div class="issue-box hide" data-issue="${key}"><div class="thumbs" data-thumbs="${key}"></div><button type="button" class="btn sm ghost" data-snap="${key}" data-kind="issue">Take photo of the issue</button></div>`;
     return `<div class="issue-box hide" data-issue="${key}">
       <textarea name="${key}_note" rows="2" placeholder="Area, reason, action taken, person responsible"></textarea>
       <div class="qp-row">${ISSUE_PHRASES.map((p) => `<button type="button" class="qp" data-qp="${id}">${esc(p)}</button>`).join('')}</div>
@@ -468,9 +483,22 @@
     switch (f.type) {
       case 'text': case 'date': case 'time': case 'number': case 'datetime-local': {
         const list = f.list ? ` list="dl_${f.id}"` : '';
-        const dl = f.list ? `<datalist id="dl_${f.id}">${st.ctx.sitesAndClients().map((s) => `<option>${esc(s)}</option>`).join('')}</datalist>` : '';
-        return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}${ph}></label>${dl}`;
+        const dl = f.list ? `<datalist id="dl_${f.id}">${(f.list === 'staff' ? st.ctx.staffNames() : st.ctx.sitesAndClients()).map((s) => `<option>${esc(s)}</option>`).join('')}</datalist>` : '';
+        const input = `<input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}${ph}>`;
+        return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span>${f.type === 'time' && !f.readonly ? `<span class="tnow">${input}<button type="button" class="btn xs ghost" data-now>Now</button></span>` : input}</label>${dl}`;
       }
+      case 'handover': {
+        const names = st.ctx.handoverNames ? st.ctx.handoverNames() : st.ctx.staffNames();
+        const admin = !!st.ctx.isAdmin;
+        return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><select name="${name}" data-handover ${admin ? '' : 'disabled'}><option value="">Not assigned yet</option>${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+          <small class="muted">${admin ? 'Filled in from the site\'s handover assignment. As an Admin you can change it.' : 'Assigned by an Admin for this site.'}</small></label>`;
+      }
+      case 'selfie':
+        return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}
+          <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-selfie="${f.id}">Take selfie</button></div>`;
+      case 'photolog':
+        return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}
+          <div class="plog-list" data-plog="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">Take photo</button></div>`;
       case 'textarea':
         return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><textarea name="${name}" rows="2"${ph}>${esc(defaultValue(f, st))}</textarea></label>${(f.phrases || []).length ? `<div class="qp-row" aria-label="Quick phrases">${f.phrases.map((p) => `<button type="button" class="qp" data-qp="${f.id}">${esc(p)}</button>`).join('')}</div>` : ''}`;
       case 'select':
@@ -484,8 +512,9 @@
       case 'checklist':
         return `<div class="checklist" data-field="${f.id}">${f.items.map((it, i) => {
           const opts = (f.naItems && f.naItems.includes(it)) ? DONE3 : f.options;
-          return `<div class="cl-row" data-i="${i}"><div class="cl-item">${esc(it)}${f.required ? ' <span class="req">*</span>' : ''}</div><select class="cl-pick" name="${name}_${i}" aria-label="${esc(it)}"><option value="">Select…</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
-            ${issueBox(`${name}_${i}`)}</div>`;
+          return `<div class="cl-row${f.notes ? ' cl-notes' : ''}" data-i="${i}"><div class="cl-item">${esc(it)}${f.required ? ' <span class="req">*</span>' : ''}</div><select class="cl-pick" name="${name}_${i}" aria-label="${esc(it)}"><option value="">Select…</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
+            ${f.notes ? `<input class="cl-note" name="${name}_${i}_note" list="dl_safety_notes" placeholder="Notes or action" aria-label="Notes or action for ${esc(it)}">` : ''}
+            ${issueBox(`${name}_${i}`, !!f.notes)}</div>`;
         }).join('')}
           <button type="button" class="link-btn" data-fill="${f.id}" data-val="${esc(f.options[0])}">Mark all as “${esc(f.options[0])}”</button></div>`;
       case 'counts':
@@ -493,8 +522,7 @@
           <input type="number" min="0" step="1" inputmode="numeric" name="${name}_${i}" aria-label="${esc(it.item)} quantity"></label>`).join('')}</div>`;
       case 'table': {
         const rows = f.prefill === 'attendance' ? st.ctx.attendance() : (f.prefillRows || Array.from({ length: f.rows == null ? 1 : f.rows }, () => ({})));
-        return `<div class="ftable" data-field="${f.id}"><div class="table-wrap"><table><thead><tr>${f.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
-          <tbody>${rows.map((r) => rowHtml(f, r, st)).join('')}</tbody></table></div>
+        return `<div class="ftable" data-field="${f.id}"><div class="flabel">${esc(f.label)}</div><div class="trows">${rows.map((r) => rowHtml(f, r, st)).join('')}</div>
           ${f.fixedRows ? '' : `<button type="button" class="btn sm ghost" data-addrow="${f.id}">+ ${esc(f.addLabel || 'Add row')}</button>`}</div>`;
       }
       case 'photos':
@@ -512,15 +540,34 @@
     }
   }
 
+  const initials = (n) => String(n || '').split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).join('');
+  const customOpts = (key) => { try { return JSON.parse(localStorage.getItem('mrb_opts_' + key) || '[]'); } catch (e) { return []; } };
+  const selectHtml = (attrs, list, v, blank) => {
+    const all = v && !list.includes(v) ? list.concat(v) : list;
+    return `<select ${attrs}><option value="">${blank || ''}</option>${all.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  };
+  function cellHtml(f, c, r, st) {
+    const v = r[c.id] == null ? '' : String(r[c.id]);
+    const col = `data-col="${c.id}"`;
+    if (c.computed) return `<output ${col}>${esc(v)}</output>`;
+    if (c.type === 'select') return selectHtml(col, (c.optionsBy && c.optionsBy.map[r[c.optionsBy.col]]) || c.options, v, 'Select…');
+    if (c.type === 'staffSelect') return selectHtml(col, [...new Set((st.ctx.fieldStaffNames || st.ctx.staffNames)())].sort(), v, 'Select…');
+    if (c.type === 'pickAdd') {
+      const key = f.id + '.' + c.id;
+      const list = [...new Set(c.options.concat(customOpts(key)))];
+      return selectHtml(`${col} data-opts="${esc(key)}"`, list, v, 'Select…').replace('</select>', '<option value="__add">+ Add new…</option></select>');
+    }
+    if (c.type === 'staff') return `<input ${col} list="dl_staff" value="${esc(v)}">`;
+    if (c.type === 'stockItem') return `<input ${col} list="dl_stock" value="${esc(v)}"><datalist id="dl_stock">${STOCK_ITEMS.map((n) => `<option>${esc(n.item)}</option>`).join('')}</datalist>`;
+    if (c.type === 'time') return `<span class="tnow"><input ${col} type="time" value="${esc(v)}"><button type="button" class="btn xs ghost" data-now>Now</button></span>`;
+    if (c.type === 'initial') return `<span class="tnow"><input ${col} readonly class="ro" value="${esc(v)}" placeholder="Not signed off"><button type="button" class="btn xs ${v ? 'ghost' : ''}" data-initial>${v ? 'Undo' : 'Sign off'}</button></span>`;
+    if (c.type === 'textarea') return `<textarea ${col} rows="2">${esc(v)}</textarea>`;
+    if (c.list) return `<input ${col} list="dl_areas" value="${esc(v)}">`;
+    return `<input ${col} type="${c.type || 'text'}" value="${esc(v)}" ${c.type === 'number' ? 'min="0" inputmode="numeric"' : ''} ${c.readonly ? 'readonly class="ro"' : ''}>`;
+  }
   function rowHtml(f, r, st) {
-    return `<tr data-row>${f.columns.map((c) => {
-      const v = r[c.id] == null ? '' : r[c.id];
-      if (c.computed) return `<td><output data-col="${c.id}">${esc(v)}</output></td>`;
-      if (c.type === 'select') return `<td><select data-col="${c.id}"><option value=""></option>${((c.optionsBy && c.optionsBy.map[r[c.optionsBy.col]]) || c.options).map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`;
-      if (c.type === 'staff') return `<td><input data-col="${c.id}" list="dl_staff" value="${esc(v)}"><datalist id="dl_staff">${st.ctx.staffNames().map((n) => `<option>${esc(n)}</option>`).join('')}</datalist></td>`;
-      if (c.type === 'stockItem') return `<td><input data-col="${c.id}" list="dl_stock" value="${esc(v)}"><datalist id="dl_stock">${STOCK_ITEMS.map((n) => `<option>${esc(n.item)}</option>`).join('')}</datalist></td>`;
-      return `<td><input data-col="${c.id}" type="${c.type || 'text'}" value="${esc(v)}" ${c.type === 'number' ? 'min="0"' : ''} ${c.readonly ? 'readonly class="ro"' : ''}></td>`;
-    }).join('')}<td>${f.fixedRows ? '' : '<button type="button" class="icon-btn" data-delrow aria-label="Remove row">✕</button>'}</td></tr>`;
+    return `<div class="trow" data-row><div class="tcells">${f.columns.map((c) => `<label class="tcell${c.wide ? ' wide' : ''}"><span>${esc(c.label)}</span>${cellHtml(f, c, r, st)}</label>`).join('')}</div>
+      ${f.fixedRows ? '' : '<button type="button" class="icon-btn trow-del" data-delrow aria-label="Remove row">✕</button>'}</div>`;
   }
 
   function computeRow(tr) {
@@ -545,6 +592,18 @@
     // show the note + photo box when an item is not completed or has an issue
     const box = el.name && st.form.querySelector(`[data-issue="${el.name}"]`);
     if (box) box.classList.toggle('hide', !isIssue(el.value));
+    if (el.dataset && el.dataset.opts && el.value === '__add') {
+      const name = (window.prompt('New role or area') || '').trim();
+      if (!name) { el.value = ''; return; }
+      const key = el.dataset.opts, list = customOpts(key);
+      if (!list.includes(name)) { list.push(name); localStorage.setItem('mrb_opts_' + key, JSON.stringify(list)); }
+      st.form.querySelectorAll(`select[data-opts="${key}"]`).forEach((s) => { if (![...s.options].some((o) => o.value === name)) s.querySelector('option[value="__add"]').insertAdjacentHTML('beforebegin', `<option>${esc(name)}</option>`); });
+      el.value = name;
+    }
+    if (el.name === 'f_site' && st.ctx.handoverFor) {
+      const h = st.form.querySelector('[data-handover]');
+      if (h) { const who = st.ctx.handoverFor(el.value); if (who && ![...h.options].some((o) => o.value === who)) h.insertAdjacentHTML('beforeend', `<option>${esc(who)}</option>`); h.value = who || ''; }
+    }
     // stock count: show last known qty when the site is picked; suggest the low-items text
     if (st.type === 'stock') {
       if (el.name === 'f_site') {
@@ -586,6 +645,33 @@
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.zoom) { e.preventDefault(); zoomImg(t.dataset.zoom, t.dataset.cap); return; }
+    if (t.hasAttribute('data-now')) {
+      const inp = t.previousElementSibling; inp.value = nowHM(); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    if (t.hasAttribute('data-initial')) {
+      const inp = t.previousElementSibling;
+      inp.value = inp.value ? '' : `${initials(st.ctx.me.name)} · ${nowHM()}`;
+      t.textContent = inp.value ? 'Undo' : 'Sign off'; t.classList.toggle('ghost', !!inp.value);
+      return;
+    }
+    if (t.dataset.selfie) {
+      const fid = t.dataset.selfie;
+      snap(st, 'selfie', 'Sign-off selfie', (rec) => { st.photos[fid] = [rec]; renderThumbs(st, fid); t.textContent = 'Retake selfie'; }, 'user');
+      return;
+    }
+    if (t.dataset.here) {
+      const inp = t.previousElementSibling;
+      st.ctx.run('Finding your location…', async () => { const p = await position(); inp.value = p.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`; });
+      return;
+    }
+    if (t.dataset.qpt) {
+      const ta = t.closest('.pair-side').querySelector(t.dataset.qpt);
+      const add = t.textContent.trim(), cur = ta.value.trim();
+      ta.value = !cur ? add : (cur.split(/;\s*/).includes(add) ? cur : cur + '; ' + add);
+      ta.focus();
+      return;
+    }
     if (t.dataset.qp) {
       const ta = st.form.querySelector(`[name="f_${t.dataset.qp}"]`);
       const add = t.textContent.trim(), cur = ta.value.trim();
@@ -598,20 +684,26 @@
     }
     if (t.dataset.addrow) {
       const f = findField(st.def, t.dataset.addrow);
-      t.closest('.ftable').querySelector('tbody').insertAdjacentHTML('beforeend', rowHtml(f, {}, st));
+      t.closest('.ftable').querySelector('.trows').insertAdjacentHTML('beforeend', rowHtml(f, {}, st));
     } else if (t.hasAttribute('data-delrow')) {
-      t.closest('tr').remove();
+      t.closest('[data-row]').remove();
     } else if (t.dataset.fill) {
       const f = findField(st.def, t.dataset.fill);
       f.items.forEach((_, i) => { const r = st.form.querySelector(`[name="f_${f.id}_${i}"]`); if (r && [...r.options].some((o) => o.value === t.dataset.val)) r.value = t.dataset.val; });
       st.form.querySelectorAll(`[data-field="${f.id}"] .issue-box`).forEach((n) => n.classList.add('hide'));
     } else if (t.dataset.snap) {
-      snap(st, t.dataset.kind, '', (rec) => { (st.photos[t.dataset.snap] = st.photos[t.dataset.snap] || []).push(rec); renderThumbs(st, t.dataset.snap); });
+      snap(st, t.dataset.kind, '', (rec) => {
+        rec.meta = { time: new Date(rec.timestamp || Date.now()).toTimeString().slice(0, 5), location: rec.address || '', description: '', related: '' };
+        (st.photos[t.dataset.snap] = st.photos[t.dataset.snap] || []).push(rec); renderThumbs(st, t.dataset.snap);
+      });
     } else if (t.dataset.addpair) {
       addPair(st, findField(st.def, t.dataset.addpair));
     } else if (t.dataset.pairsnap) {
       const [fid, idx, side] = t.dataset.pairsnap.split('|');
-      snap(st, side, '', (rec) => { st.pairs[fid][idx][side] = rec; renderPairs(st, findField(st.def, fid)); });
+      snap(st, side, '', (rec) => { const p = st.pairs[fid][idx]; p[side] = rec; if (!p.autoLoc) p.autoLoc = rec.address || ''; renderPairs(st, findField(st.def, fid)); });
+    } else if (t.dataset.delpair) {
+      const [fid, idx] = t.dataset.delpair.split('|'), f = findField(st.def, fid);
+      keepPairText(st, f); st.pairs[fid].splice(Number(idx), 1); renderPairs(st, f, true);
     } else if (t.dataset.delphoto) {
       const [fid, i] = t.dataset.delphoto.split('|');
       st.photos[fid].splice(Number(i), 1); renderThumbs(st, fid);
@@ -633,7 +725,7 @@
     if (f.type === 'radio') { const r = F.querySelector(`[name="${n}"]`); if (r && [...r.options].some((o) => o.value === val)) r.value = val; }
     else if (f.type === 'table') {
       if (!Array.isArray(val) || (!val.length && !f.fixedRows)) return;
-      const tb = F.querySelector(`[data-field="${f.id}"] tbody`);
+      const tb = F.querySelector(`[data-field="${f.id}"] .trows`);
       tb.innerHTML = val.map((r) => rowHtml(f, r, st)).join('');
     } else if (['text', 'textarea', 'date', 'time', 'number', 'select', 'datetime-local'].includes(f.type)) {
       const el = F.querySelector(`[name="${n}"]`); if (el && !el.readOnly && val !== '') el.value = val;
@@ -642,20 +734,52 @@
 
   function findField(def, id) { for (const s of def.sections) for (const f of s.fields) if (f.id === id) return f; return null; }
 
-  function addPair(st, f) { st.pairs[f.id].push({ before: null, after: null }); renderPairs(st, f); }
-  function renderPairs(st, f) {
+  function addPair(st, f) { keepPairText(st, f); st.pairs[f.id].push({ before: null, after: null }); renderPairs(st, f, true); }
+  // Copies what was typed into each pair back into st.pairs, so a re-render keeps it.
+  function keepPairText(st, f) {
+    [...st.form.querySelectorAll(`[data-pairs="${f.id}"] .pair`)].forEach((el, i) => {
+      const p = st.pairs[f.id][i]; if (!p) return;
+      p.loc = el.querySelector('[data-loc]').value; p.l = el.querySelector('[data-l]').value; p.r = el.querySelector('[data-r]').value;
+    });
+  }
+  function renderPairs(st, f, kept) {
+    if (!kept) keepPairText(st, f);
     const box = st.form.querySelector(`[data-pairs="${f.id}"]`);
-    // keep typed text
-    const keep = [...box.querySelectorAll('.pair')].map((p) => ({ l: p.querySelector('[data-l]').value, r: p.querySelector('[data-r]').value }));
-    box.innerHTML = st.pairs[f.id].map((p, i) => `<div class="pair"><div class="pair-photos">
-      ${['before', 'after'].map((side) => `<div class="pair-slot"><div class="flabel">${side.toUpperCase()} PHOTO ${i + 1}</div>
-        ${p[side] ? `<img src="${p[side].preview}" alt="${side} photo ${i + 1}">` : ''}
-        <button type="button" class="btn sm ${p[side] ? 'ghost' : ''}" data-pairsnap="${f.id}|${i}|${side}">${p[side] ? 'Retake' : 'Take ' + side}</button></div>`).join('')}</div>
-      <div class="cols2"><label>${esc(f.left)}<input data-l value="${esc((keep[i] || {}).l || '')}"></label><label>${esc(f.right)}<input data-r value="${esc((keep[i] || {}).r || '')}"></label></div></div>`).join('');
+    const chips = (list, sel) => `<div class="qp-row">${list.map((p) => `<button type="button" class="qp" data-qpt="${sel}">${esc(p)}</button>`).join('')}</div>`;
+    const many = st.pairs[f.id].length > 1;
+    box.innerHTML = st.pairs[f.id].map((p, i) => `<div class="pair">
+      <div class="pair-head"><strong>Before and after ${i + 1}</strong>${many ? `<button type="button" class="link-btn" data-delpair="${f.id}|${i}">Remove</button>` : ''}</div>
+      <label>Location<span class="tnow"><input data-loc list="dl_areas" value="${esc(p.loc || p.autoLoc || '')}" placeholder="Area or address"><button type="button" class="btn xs ghost" data-here="1">📍 Current location</button></span></label>
+      <div class="pair-sides">
+        ${[['before', f.left, 'data-l', p.l, BEFORE_PHRASES], ['after', f.right, 'data-r', p.r, AFTER_PHRASES]].map(([side, label, attr, val, list]) => `<div class="pair-side">
+          <div class="flabel">${side === 'before' ? 'BEFORE' : 'AFTER'}</div>
+          ${p[side] ? `<img src="${p[side].preview}" alt="${side} photo ${i + 1}">` : ''}
+          <button type="button" class="btn sm ${p[side] ? 'ghost' : ''}" data-pairsnap="${f.id}|${i}|${side}">${p[side] ? 'Retake ' + side + ' photo' : 'Take ' + side + ' photo'}</button>
+          <label>${esc(label)}<textarea ${attr} rows="2">${esc(val || '')}</textarea></label>
+          ${chips(list, '[' + attr + ']')}</div>`).join('')}
+      </div></div>`).join('');
   }
   function renderThumbs(st, fid) {
+    const pf = findField(st.def, fid);
+    if (pf && pf.type === 'photolog') return renderPlog(st, pf);
     st.form.querySelector(`[data-thumbs="${fid}"]`).innerHTML = st.photos[fid].map((p, i) => `<figure class="thumb"><img src="${p.preview}" alt="Photo ${i + 1}">
       <button type="button" class="icon-btn" data-delphoto="${fid}|${i}" aria-label="Remove photo">✕</button></figure>`).join('');
+  }
+
+  // Additional photos: each photo gets its own time, location, description and related item.
+  function renderPlog(st, f) {
+    st.form.querySelector(`[data-plog="${f.id}"]`).innerHTML = st.photos[f.id].map((p, i) => {
+      const m = p.meta || (p.meta = { time: '', location: '', description: '', related: '' });
+      const at = `data-pi="${f.id}|${i}"`;
+      return `<div class="plog"><figure class="thumb"><img src="${p.preview}" alt="Additional photo ${i + 1}">
+          <button type="button" class="icon-btn" data-delphoto="${f.id}|${i}" aria-label="Remove photo">✕</button><figcaption>Photo ${i + 1}</figcaption></figure>
+        <div class="plog-fields">
+          <label class="tcell"><span>Time</span><span class="tnow"><input type="time" data-pm="time" ${at} value="${esc(m.time)}"><button type="button" class="btn xs ghost" data-now>Now</button></span></label>
+          <label class="tcell"><span>Location</span><input data-pm="location" ${at} list="dl_areas" value="${esc(m.location)}"></label>
+          <label class="tcell wide"><span>Description</span><input data-pm="description" ${at} list="dl_photo_desc" value="${esc(m.description)}" placeholder="Pick or type a description"></label>
+          <label class="tcell wide"><span>Related incident or task</span><input data-pm="related" ${at} list="dl_photo_rel" value="${esc(m.related)}"></label>
+        </div></div>`;
+    }).join('');
   }
 
   // Value of a dropdown, or of the ticked radio button with that name.
@@ -671,12 +795,12 @@
   }
 
   // Opens the camera, stamps the photo with GPS/address/time/staff/device and uploads it straight away.
-  function snap(st, kind, caption, done) {
+  function snap(st, kind, caption, done, facing) {
     st.ctx.run('Taking photo…', async () => {
       const site = siteOf(st);
       const where = Promise.all([position(), Field.deviceInfo()]); // find the location while the camera is open
       where.catch(() => {});
-      const blob = await Field.camera([st.def.title, kind].filter(Boolean).join(' · '));
+      const blob = await Field.camera(kind === 'selfie' ? 'Sign-off selfie' : [st.def.title, kind].filter(Boolean).join(' · '), facing);
       if (!blob) return;
       const [pos, dev] = await where;
       const shot = await Field.stampPhoto(blob, { ...pos, time: new Date(), staff: st.ctx.me.name, caption: [kind, caption].filter(Boolean).join(' · '), device: dev.summary, jobLabel: [site, st.def.title].filter(Boolean).join(' · ') });
@@ -734,7 +858,7 @@
           case 'checks': val = F.querySelector(`[name="${n}_typed"]`) ? F.querySelector(`[name="${n}_typed"]`).value.split(/\s*,\s*/).filter(Boolean) : [...F.querySelectorAll(`[name="${n}"]:checked`)].map((x) => x.value); if (f.required && !val.length) errors.push({ f, msg: `${f.label} is required.` }); break;
           case 'declaration': val = F.querySelector(`[name="${n}"]`).checked; break;
           case 'checklist':
-            val = f.items.map((it, i) => ({ item: it, value: pick(F, `${n}_${i}`), note: isIssue(pick(F, `${n}_${i}`)) ? ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() : '', photos: isIssue(pick(F, `${n}_${i}`)) ? (st.photos[`${n}_${i}`] || []).map(strip) : [] }));
+            val = f.items.map((it, i) => ({ item: it, value: pick(F, `${n}_${i}`), note: f.notes ? ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() : isIssue(pick(F, `${n}_${i}`)) ? ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() : '', photos: isIssue(pick(F, `${n}_${i}`)) ? (st.photos[`${n}_${i}`] || []).map(strip) : [] }));
             if (f.required && val.some((x) => !x.value)) errors.push({ f, msg: `${s.title}: answer every item (${val.filter((x) => !x.value).length} left).` });
             break;
           case 'counts':
@@ -742,13 +866,15 @@
             if (val.some((c, i) => c.qty === '' && !f.items[i].optional)) errors.push({ f, msg: `Enter a quantity for every item (use 0 if out of stock).` });
             break;
           case 'table':
-            val = [...F.querySelectorAll(`[data-field="${f.id}"] tr[data-row]`)].map((tr) => { const o = {}; f.columns.forEach((c) => { const el = tr.querySelector(`[data-col="${c.id}"]`); o[c.id] = el ? (el.value !== undefined ? el.value : el.textContent) : ''; }); return o; });
+            val = [...F.querySelectorAll(`[data-field="${f.id}"] [data-row]`)].map((tr) => { const o = {}; f.columns.forEach((c) => { const el = tr.querySelector(`[data-col="${c.id}"]`); o[c.id] = el ? (el.value !== undefined ? el.value : el.textContent) : ''; }); return o; });
             val = rowsFilled(val);
             break;
           case 'photos': val = st.photos[f.id].map(strip); if (f.required && !val.length) errors.push({ f, msg: `${f.label}: add at least one photo.` }); break;
+          case 'photolog': val = st.photos[f.id].map((p) => Object.assign(strip(p), p.meta || {})); if (f.required && !val.length) errors.push({ f, msg: `${f.label}: add at least one photo.` }); break;
+          case 'selfie': val = st.photos[f.id].map(strip)[0] || null; if (f.required && !val) errors.push({ f, msg: 'Take a sign-off selfie before you sign.' }); break;
           case 'pairs': {
             const texts = [...F.querySelectorAll(`[data-pairs="${f.id}"] .pair`)];
-            val = st.pairs[f.id].map((p, i) => ({ before: p.before && strip(p.before), after: p.after && strip(p.after), left: texts[i].querySelector('[data-l]').value.trim(), right: texts[i].querySelector('[data-r]').value.trim() }))
+            val = st.pairs[f.id].map((p, i) => ({ before: p.before && strip(p.before), after: p.after && strip(p.after), location: texts[i].querySelector('[data-loc]').value.trim(), left: texts[i].querySelector('[data-l]').value.trim(), right: texts[i].querySelector('[data-r]').value.trim() }))
               .filter((p) => p.before || p.after || p.left || p.right);
             if (f.required && !val.some((p) => p.before && p.after)) errors.push({ f, msg: 'Add at least one before and one after photo.' });
             break;
@@ -782,7 +908,13 @@
           case 'counts': blk.tables.push({ head: ['Item', 'Quantity on hand'], rows: val.map((x) => [x.item, x.qty === '' ? '—' : x.qty + ' ' + x.unit]) }); break;
           case 'table': blk.tables.push({ head: f.columns.map((c) => c.label), rows: val.length ? val.map((r) => f.columns.map((c) => r[c.id])) : [f.columns.map((c, i) => (i ? '' : 'None'))] }); break;
           case 'photos': val.forEach((p) => blk.photos.push({ fileId: p.fileId, caption: `${f.label} · ${p.address || ''} · ${new Date(p.timestamp || Date.now()).toLocaleString(cfg.LOCALE)}` })); break;
-          case 'pairs': val.forEach((p) => blk.pairs.push({ before: p.before && p.before.fileId, after: p.after && p.after.fileId, left: `${f.left}: ${p.left}`, right: `${f.right}: ${p.right}` })); break;
+          case 'pairs': val.forEach((p) => blk.pairs.push({ before: p.before && p.before.fileId, after: p.after && p.after.fileId, left: `${p.location ? 'Location: ' + p.location + ' · ' : ''}${f.left}: ${p.left}`, right: `${f.right}: ${p.right}` })); break;
+          case 'photolog':
+            if (val.length) blk.tables.push({ head: ['Photo', 'Time', 'Location', 'Description', 'Related incident or task'], rows: val.map((p, i) => [String(i + 1), p.time || '', p.location || '', p.description || '', p.related || '']) });
+            val.forEach((p, i) => blk.photos.push({ fileId: p.fileId, caption: `Photo ${i + 1} · ${[p.description, p.location, p.time].filter(Boolean).join(' · ')}` }));
+            break;
+          case 'selfie': if (val) blk.photos.push({ fileId: val.fileId, caption: `Sign-off selfie · ${st.ctx.me.name} · ${new Date(val.timestamp || Date.now()).toLocaleString(cfg.LOCALE)}` }); break;
+          case 'handover': blk.rows.push([f.label, val || 'Not assigned']); break;
           case 'radio': blk.rows.push([f.label, val || '—']); if (v[f.id + 'Note']) blk.rows.push(['Issue note', v[f.id + 'Note']]); (v[f.id + 'Photos'] || []).forEach((p) => blk.photos.push({ fileId: p.fileId, caption: `Issue · ${f.label}` })); break;
           default: blk.rows.push([f.label, (f.type === 'datetime-local' ? String(val || '').replace('T', ' ') : val) || '—']);
         }

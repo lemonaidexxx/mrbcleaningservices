@@ -48,7 +48,7 @@
     return {
       user, statuses: all.statuses || ['Scheduled', 'In progress', 'Completed', 'Cancelled'], roles: ROLES,
       staff: all.staff.filter((s) => s.active || has()).map((s) => Object.assign({}, s, { phone: has() ? s.phone : '' })),
-      jobs, photos,
+      jobs, photos, settings: all.settings || {},
       clients: has('admin') ? all.clients : [],
       timelog: has('admin', 'supervisor', 'teamleader') ? all.timelog : all.timelog.filter((t) => t.email === user.email),
       signoffs: has('admin') ? all.signoffs : all.signoffs.filter((s) => ids.has(s.jobId)),
@@ -284,6 +284,12 @@
         const rec = Object.assign({}, sale, { amount: Number(sale.amount) || 0, name: user.name });
         if (i >= 0) db.sales[i] = rec; else db.sales.push(Object.assign(rec, { saleId: uid('$') }));
         save(); return rec;
+      },
+      saveSetting({ key, value }) {
+        need('admin');
+        if (!/^handover:/.test(key || '')) throw new Error('Unknown setting.');
+        (db.settings = db.settings || {})[key] = String(value || '').trim();
+        save(); return { key, value: db.settings[key] };
       },
       setMyPhoto({ photo }) {
         if (photo && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) || photo.length > 45000)) throw new Error('That photo could not be used. Try another one.');

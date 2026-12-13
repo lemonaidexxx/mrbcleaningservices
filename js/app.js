@@ -383,6 +383,35 @@
         <small class="inline muted">${esc(niceDate(String(f.submittedAt || f.requestedAt).slice(0, 10)))}</small></li>`).join('')}</ul>` : '<p class="empty">No feedback yet.</p>'}
     </section>`;
   }
+  /* ---------------------------------------------------- handover assignment */
+  const handoverNames = () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['supervisor', 'teamleader', 'admin', 'executive', 'superadmin'].includes(r))).map((s) => s.name).sort();
+  function handoverCard() {
+    if (!has('admin')) return '';
+    const set = S.data.settings || {};
+    return `<section class="card"><div class="page-head"><h2>Shift handover</h2><button class="btn sm" data-act="edit-handover">Assign</button></div>
+      <p class="muted">Who receives the Cleaning Supervisor Shift Report and Handover at each site. Supervisors see this name on the form and cannot change it.</p>
+      <ul class="list">${cfg.SITES.map((s) => `<li><div><strong>${esc(s)}</strong><small>${set['handover:' + s] ? esc(set['handover:' + s]) : 'Not assigned'}</small></div></li>`).join('')}</ul></section>`;
+  }
+  function handoverForm() {
+    const set = S.data.settings || {}, names = handoverNames();
+    const m = modal('Shift handover', `<form class="form" id="ho-form"><p class="muted">Pick who receives the shift handover at each site.</p>
+      ${cfg.SITES.map((s, i) => `<label>${esc(s)}<select name="s${i}"><option value="">Not assigned</option>${[...new Set(names.concat(set['handover:' + s] || []))].filter(Boolean).map((n) => `<option ${n === set['handover:' + s] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`).join('')}
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ok">Save</button></div></form>`);
+    m.querySelector('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      run('Saving…', async () => {
+        S.data.settings = S.data.settings || {};
+        for (let i = 0; i < cfg.SITES.length; i++) {
+          const key = 'handover:' + cfg.SITES[i], value = fd.get('s' + i) || '';
+          if ((S.data.settings[key] || '') === value) continue;
+          await API.call('saveSetting', { key, value });
+          S.data.settings[key] = value;
+        }
+        closeModal(); render(); toast('Handover assignments saved');
+      });
+    });
+  }
   function askFeedbackForm() {
     const sites = [...new Set(cfg.SITES.concat((S.data.clients || []).map((c) => c.name)).filter(Boolean))];
     const m = modal('Ask a client for feedback', `<form class="form" id="fb-form">
@@ -470,6 +499,7 @@
           : `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong></button>`).join('')}</div>
         ${reviewCard()}
         ${feedbackCard()}
+        ${handoverCard()}
         <section class="card"><h2>Today at each site</h2>${siteStatusTable()}</section>
         <section class="card"><div class="page-head"><h2>Submitted reports</h2>
           <div class="row"><select data-act-filter="site" aria-label="Filter by site"><option value="">All sites</option>${cfg.SITES.map((s) => `<option ${s === site ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -692,9 +722,12 @@
     switch (f.type) {
       case 'checklist': return `<ul class="mini">${v.map((x) => `<li class="${/Not completed|Issue/.test(x.value) ? 'neg' : ''}">${esc(x.item)}: <strong>${esc(x.value)}</strong>${x.note ? ' — ' + esc(x.note) : ''}</li>`).join('')}</ul>`;
       case 'counts': return `<ul class="mini cols">${v.map((x) => `<li>${esc(x.item)}: <strong>${x.qty === '' ? '—' : esc(x.qty)}</strong></li>`).join('')}</ul>`;
-      case 'table': return `<div class="table-wrap"><table class="mini-t"><tr>${f.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr>${v.map((r) => `<tr>${f.columns.map((c) => `<td>${esc(r[c.id])}</td>`).join('')}</tr>`).join('')}</table></div>`;
+      case 'table': return `<ul class="mini vrows">${v.map((r) => `<li>${f.columns.filter((c) => String(r[c.id] || '').trim()).map((c) => `<span><small>${esc(c.label)}</small> ${esc(r[c.id])}</span>`).join('')}</li>`).join('')}</ul>`;
+      case 'photolog': return `<ul class="mini">${v.map((p, i) => `<li>${photoLink(p) || 'Photo ' + (i + 1)} · ${esc([p.time, p.location, p.description, p.related].filter(Boolean).join(' · '))}</li>`).join('')}</ul>`;
+      case 'selfie': return photoLink(v) || 'Taken';
+      case 'handover': return esc(v);
       case 'photos': return `${v.length} photo${v.length > 1 ? 's' : ''}: ${v.map(photoLink).join(', ')}`;
-      case 'pairs': return v.map((p, i) => `Pair ${i + 1}: before ${photoLink(p.before) || '—'}, after ${photoLink(p.after) || '—'}. ${esc(p.left)} → ${esc(p.right)}`).join('<br>');
+      case 'pairs': return v.map((p, i) => `Pair ${i + 1}${p.location ? ' · ' + esc(p.location) : ''}: before ${photoLink(p.before) || '—'}, after ${photoLink(p.after) || '—'}. ${esc(p.left)} → ${esc(p.right)}`).join('<br>');
       case 'checks': return esc(v.join(', '));
       case 'declaration': return v ? '☑ Confirmed' : '☐ Not confirmed';
       case 'signature': return v ? 'Signed' : '—';
@@ -794,6 +827,9 @@
       preset: preset && type === 'inspection' ? { inspectionType: preset } : null,
       title: preset && type === 'inspection' ? Forms.DEFS.inspection.title + (preset === 'Pre-start' ? ' · Start of Shift' : ' · End of Shift') : null,
       onShiftNames: () => workingNow().map((w) => w.name),
+      isAdmin: has('admin'),
+      handoverNames,
+      handoverFor: (site) => (S.data.settings || {})['handover:' + site] || '',
       staffNames: () => S.data.staff.filter((s) => s.active).map((s) => s.name),
       fieldStaffNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['cleaner', 'teamleader', 'supervisor', 'restocker'].includes(r))).map((s) => s.name),
       teamLeaderNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => r === 'teamleader' || r === 'supervisor')).map((s) => s.name).sort(),
@@ -1048,6 +1084,7 @@
       'exit-preview': () => exitPreview(),
       'preview-role': () => enterPreview(b.dataset.key),
       'ask-feedback': () => askFeedbackForm(),
+      'edit-handover': () => handoverForm(),
       'toggle-rail': () => {
         const min = localStorage.getItem('mrb_rail_min') !== '1';
         localStorage.setItem('mrb_rail_min', min ? '1' : '0');

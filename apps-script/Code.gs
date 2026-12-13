@@ -54,6 +54,7 @@ const SHEETS = {
                'Accuracy', 'Address', 'Comments', 'Rating', 'Sha256', 'SignatureUrl', 'ReportDocUrl', 'Device'],
   Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated'],
   StockMoves: ['MoveId', 'ItemId', 'Site', 'Item', 'Change', 'Reason', 'JobId', 'Email', 'Name', 'Timestamp'],
+  Settings:   ['Key', 'Value', 'UpdatedBy', 'UpdatedAt'],
   Sales:      ['SaleId', 'Date', 'ClientName', 'JobId', 'Description', 'Amount', 'Method', 'Status', 'Email', 'Name', 'Created'],
 };
 // Columns kept as plain text so Sheets does not turn them into dates, times or formulas.
@@ -126,7 +127,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '6';
+const SCHEMA_VERSION = '7';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -186,6 +187,7 @@ const ACTIONS = {
   markReportSent: markReportSent_,
   sendReport: sendReport_,
   setMyPhoto: setMyPhoto_,
+  saveSetting: saveSetting_,
 };
 
 /* ------------------------------------------------------------------- auth */
@@ -269,6 +271,8 @@ function load_(u) {
   if (has_(u, 'teamleader', 'supervisor')) {
     out.photos = out.photos.concat(rows_('Photos').filter(function (p) { return String(p.jobId).indexOf('R-') === 0 && !out.photos.some(function (q) { return q.photoId === p.photoId; }); }));
   }
+  out.settings = {};
+  rows_('Settings').forEach(function (r) { out.settings[r.key] = String(r.value); });
   ['photos', 'signoffs', 'timelog'].forEach(function (k) {
     out[k].forEach(function (r) {
       try { r.deviceSummary = JSON.parse(r.device || '{}').summary || ''; } catch (e) { r.deviceSummary = ''; }
@@ -950,4 +954,18 @@ function hex_(bytes) {
 }
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Shared app settings, such as who receives the shift handover at each site ("handover:<site>").
+// Only Admins, Executives and Super Admins can change them.
+function saveSetting_(u, d) {
+  if (!has_(u, 'admin')) throw new Error('Only an Admin can change this.');
+  const key = String(d.key || '').trim();
+  if (!/^handover:/.test(key)) throw new Error('Unknown setting.');
+  const rec = { key: key, value: String(d.value || '').trim(), updatedBy: u.name || u.email, updatedAt: new Date() };
+  return withLock_(function () {
+    if (find_('Settings', 'key', key)) update_('Settings', 'key', key, rec);
+    else append_('Settings', rec);
+    return { key: rec.key, value: rec.value };
+  });
 }

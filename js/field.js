@@ -98,13 +98,13 @@
 
   // Live camera only. There is no file picker, so every geotagged photo is taken
   // right now, on this device. Resolves with a JPEG Blob, or null if cancelled.
-  function camera(title) {
+  function camera(title, startFacing) {
     return new Promise((resolve, reject) => {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         reject(new Error('This browser cannot open the camera. Open the app in Chrome or Safari on your phone.'));
         return;
       }
-      let facing = 'environment', stream = null, done = false;
+      let facing = startFacing || 'environment', stream = null, done = false;
       const wrap = document.createElement('div');
       wrap.className = 'cam';
       wrap.setAttribute('role', 'dialog');
