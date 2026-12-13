@@ -659,9 +659,9 @@
               ${j.status !== 'Completed' && !cleanerOnly() ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
             </div>
             ${assigned && ['Scheduled', 'In progress'].includes(j.status) ? `<button class="btn ok" data-act="submit-work" data-job="${esc(j.jobId)}">Submit work</button>` : ''}
-            <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('admin') || j.status === 'Cancelled').map((s) => AUTO_STATUS.includes(s) || j.status === 'Submitted' || j.status === 'Completed'
+            ${cleanerOnly() ? `<p class="status-line">Status <span class="pill ${{ Completed: 'st-done', Submitted: 'st-prog', 'In progress': 'st-prog', Cancelled: 'warn' }[j.status] || ''}">${esc(j.status)}</span><small class="muted">${{ Scheduled: 'Your Team Leader starts the job.', 'In progress': 'Tap Submit work when you finish.', Submitted: 'Waiting for review.', Completed: 'Reviewed and completed.', Cancelled: '' }[j.status] || ''}</small></p>` : `<div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('admin') || j.status === 'Cancelled').map((s) => AUTO_STATUS.includes(s) || j.status === 'Submitted' || j.status === 'Completed'
               ? `<span class="chip static ${s === j.status ? 'on' : ''}" title="${s === 'Submitted' ? 'Set when the work report is submitted' : s === 'Completed' ? 'Set when the work report is reviewed' : ''}">${esc(s)}</span>`
-              : `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+              : `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>`}
             ${workReports.length ? `<p class="small">${workReports.map((r) => `<a href="#" data-act="open-report" data-id="${esc(r.reportId)}">Work report ${esc(niceDate(r.date))}</a> · ${r.reviewedBy ? 'reviewed by ' + esc(r.reviewedBy) : 'waiting for review'}`).join('<br>')}</p>` : ''}
             ${S.data.inventory.length && !cleanerOnly() ? `<button class="link-btn" data-act="use-stock" data-job="${esc(j.jobId)}">Log supplies used on this job</button>` : ''}
           </section>` : ''}

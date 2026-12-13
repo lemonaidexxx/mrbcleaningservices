@@ -704,3 +704,5 @@ td.pos, span.pos { color: #15803d; font-weight: 600; }
 td.neg, span.neg { color: #b91c1c; font-weight: 600; }
 .chip.static { cursor: default; opacity: .75; }
 .chip.static.on { opacity: 1; }
+
+.status-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: .4rem 0; }

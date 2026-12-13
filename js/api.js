@@ -185,6 +185,7 @@
       },
       setJobStatus({ jobId, status }) {
         if (status === 'Submitted' || status === 'Completed') throw new Error('A job is marked Submitted when its work report is sent in, and Completed when that report is reviewed.');
+        need('admin', 'teamleader');
         const j = jobFor(jobId); j.status = status; save(); return j;
       },
       saveMyProfile(d) {
