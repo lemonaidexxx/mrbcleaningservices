@@ -109,8 +109,10 @@ Go to **Deploy → Manage deployments**, edit the deployment, set **Version** to
 ## Stock Count reference photos
 
 Each Stock Count item shows a small photo of the exact product used on site (`assets/stock/`). Tap it to see it bigger.
-Most photos were taken on site by MRB. The Cafetto MFC Blue and Dettol antiseptic photos come from retailer product pages,
-and the spoons photo is "4 matching teaspoons" by Smirkybec (Wikimedia Commons, CC BY-SA 4.0).
+Product shots come from retailer and maker product pages: Chemist Warehouse, Di Pacci, TerryWhite Chemmart, Crystalwhite,
+Galipo Foods, Discount Chemist, Umall, Grocerize (Coles image), Office Choice and Bundaberg Sugar. Where no clean shot of the
+exact product could be found (Dettol Tropical Burst wipes, Dettol Lavender disinfectant, Sabco mop heads, toilet brush, toilet bin),
+the photo was taken on site by MRB. The spoons photo is "4 matching teaspoons" by Smirkybec (Wikimedia Commons, CC BY-SA 4.0).
 
 To change a photo, replace the file in `assets/stock/` (keep the same name) or edit `img` in `STOCK_ITEMS` in `js/forms.js`.
 When an item is renamed, keep its previous name in `was` so existing Inventory rows are matched and renamed rather than duplicated.
