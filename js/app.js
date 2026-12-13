@@ -793,6 +793,10 @@
       default: return esc(v);
     }
   }
+  // One field that can't be shown must not stop the whole report from opening.
+  function safeValue(f, v) {
+    try { return valueHtml(f, v); } catch (e) { console.error('Field ' + f.id, e); return `<span class="muted">${esc(typeof v === 'string' ? v : JSON.stringify(v) || '—')}</span>`; }
+  }
   function openReport(id) {
     const r = S.data.reports.find((x) => x.reportId === id);
     if (!r) return;
@@ -801,7 +805,7 @@
     const body = def ? def.sections.map((s) => {
       const fields = s.fields.filter((f) => d[f.id] !== undefined);
       if (!fields.length) return '';
-      return `<h3 class="rsec">${esc(s.title)}</h3><dl class="dl">${fields.map((f) => `<dt>${esc(f.label || (f.type === 'declaration' ? 'Declaration' : f.type === 'counts' ? 'Quantities' : ''))}</dt><dd>${valueHtml(f, d[f.id])}</dd>`).join('')}</dl>`;
+      return `<h3 class="rsec">${esc(s.title)}</h3><dl class="dl">${fields.map((f) => `<dt>${esc(f.label || (f.type === 'declaration' ? 'Declaration' : f.type === 'counts' ? 'Quantities' : ''))}</dt><dd>${safeValue(f, d[f.id])}</dd>`).join('')}</dl>`;
     }).join('') : '';
     const own = r.email === me().email;
     const mayReview = canReview() && (isTop() || !own);
@@ -820,7 +824,7 @@
       <p>${esc(r.summary)}</p>
       ${r.pdfUrl || r.docUrl ? `<p class="row">${r.pdfUrl ? `<a class="btn" href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">Open PDF</a>` : ''}${r.docUrl ? `<a class="btn ghost" href="${esc(r.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a>` : ''}</p>` : ''}
       ${review}
-      ${reportGallery(r)}
+      ${(() => { try { return reportGallery(r); } catch (e) { console.error(e); return ''; } })()}
       ${body || '<p class="muted">Sample report (no details in demo data).</p>'}
       ${r.address ? `<p class="small muted">Submitted at ${esc(r.address)} (${esc(r.lat)}, ${esc(r.lng)})</p>` : ''}`, { wide: true });
   }
@@ -1172,7 +1176,9 @@
       },
       profile: () => profileForm(),
     };
-    if (A[a]) A[a]();
+    if (A[a]) {
+      try { A[a](); } catch (err) { console.error(err); toast('Could not open that: ' + (err && err.message || err), true); }
+    }
   });
 
   document.addEventListener('change', (e) => {
