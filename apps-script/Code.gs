@@ -19,14 +19,20 @@
 
 const GOOGLE_CLIENT_ID = '1076884967475-0ik9thkqflien716rnek5pmr9hfc8j93.apps.googleusercontent.com';
 const TZ = 'Australia/Sydney';
-const ROLES = ['owner', 'scheduler', 'teamleader', 'cleaner', 'restocker', 'sales'];
-// Who may submit each in-app form (owner always may).
+const ROLES = ['owner', 'scheduler', 'supervisor', 'teamleader', 'cleaner', 'restocker', 'sales'];
+// Who may submit each in-app form (owner always may). Matches the Mr. B folder:
+// Team Leaders do the daily inspection and stock count, the Site Supervisor does the
+// supervisor shift report and the client reports, and management reviews and sends.
 const FORM_ROLES = {
-  inspection: ['teamleader'],
-  stock: ['teamleader', 'restocker'],
-  shift: ['teamleader'],
-  service: ['teamleader', 'cleaner'],
+  inspection: ['teamleader', 'supervisor'],
+  stock: ['teamleader', 'restocker', 'supervisor'],
+  shift: ['supervisor'],
+  client: ['supervisor'],
+  service: ['supervisor', 'teamleader', 'cleaner'],
 };
+// Client-facing reports go through Prepared by -> Reviewed by -> Date sent.
+const CLIENT_FACING = ['client', 'service'];
+const REVIEW_ROLES = ['supervisor']; // owner always may
 
 const SHEETS = {
   Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added'],
@@ -37,7 +43,8 @@ const SHEETS = {
   Photos:     ['PhotoId', 'JobId', 'Kind', 'Email', 'Name', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Caption',
                'Sha256', 'HashMatches', 'DriveUrl', 'FileId', 'Device'],
   Reports:    ['ReportId', 'Type', 'Title', 'Site', 'Date', 'Email', 'Name', 'Summary', 'Issues', 'Urgent', 'Data',
-               'PhotoIds', 'DocUrl', 'SignatureUrl', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Device'],
+               'PhotoIds', 'DocUrl', 'SignatureUrl', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Device',
+               'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo'],
   Signoffs:   ['SignoffId', 'JobId', 'SignerName', 'SignerRole', 'StaffEmail', 'StaffName', 'Timestamp', 'Lat', 'Lng',
                'Accuracy', 'Address', 'Comments', 'Rating', 'Sha256', 'SignatureUrl', 'ReportDocUrl', 'Device'],
   Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated'],
@@ -81,6 +88,7 @@ function setup() {
       sh.setFrozenRows(1);
       sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#e8f1fb');
     }
+    addMissingColumns_(sh, headers);
     (TEXT_COLUMNS[name] || []).forEach(function (col) {
       const c = headers.indexOf(col) + 1;
       sh.getRange(1, c, sh.getMaxRows(), 1).setNumberFormat('@');
@@ -101,6 +109,32 @@ function setup() {
   Logger.log('Setup done.\nSheet: ' + ss.getUrl() + '\nDrive folder: ' + root.getUrl() + '\nOwner: ' + me);
 }
 
+// Adds any new columns (from a newer version of this script) to an existing tab.
+function addMissingColumns_(sh, headers) {
+  const have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
+  headers.forEach(function (h) {
+    if (have.indexOf(h) < 0) {
+      const c = sh.getLastColumn() + 1;
+      sh.getRange(1, c).setValue(h).setFontWeight('bold').setBackground('#e8f1fb');
+      have.push(h);
+    }
+  });
+}
+// Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
+const SCHEMA_VERSION = '2';
+function ensureSchema_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
+  withLock_(function () {
+    Object.keys(SHEETS).forEach(function (name) {
+      const sh = ss_().getSheetByName(name) || ss_().insertSheet(name);
+      if (sh.getLastRow() === 0) sh.appendRow(SHEETS[name]);
+      addMissingColumns_(sh, SHEETS[name]);
+    });
+    props.setProperty('SCHEMA_VERSION', SCHEMA_VERSION);
+  });
+}
+
 /* ------------------------------------------------------------- web entry */
 
 function doGet() {
@@ -111,6 +145,7 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
     const user = authenticate_(body.token);
+    ensureSchema_();
     const fn = ACTIONS[body.action];
     if (!fn) throw new Error('Unknown action: ' + body.action);
     return json_({ ok: true, data: fn(user, body.data || {}) });
@@ -134,6 +169,8 @@ const ACTIONS = {
   saveSale: saveSale_,
   saveStaff: saveStaff_,
   submitReport: submitReport_,
+  reviewReport: reviewReport_,
+  markReportSent: markReportSent_,
 };
 
 /* ------------------------------------------------------------------- auth */
@@ -186,19 +223,19 @@ function load_(u) {
   out.jobs.forEach(function (j) { jobIds[j.jobId] = true; });
 
   out.clients = has_(u, 'scheduler', 'sales') ? rows_('Clients') : [];
-  out.timelog = has_(u, 'scheduler', 'teamleader') ? rows_('TimeLog') : rows_('TimeLog').filter(function (t) { return t.email === u.email; });
+  out.timelog = has_(u, 'scheduler', 'supervisor', 'teamleader') ? rows_('TimeLog') : rows_('TimeLog').filter(function (t) { return t.email === u.email; });
   out.photos = has_(u, 'scheduler') ? rows_('Photos') : rows_('Photos').filter(function (p) { return jobIds[p.jobId]; });
   out.signoffs = has_(u, 'scheduler', 'sales') ? rows_('Signoffs') : rows_('Signoffs').filter(function (s) { return jobIds[s.jobId]; });
-  out.inventory = has_(u, 'restocker', 'cleaner', 'teamleader') ? rows_('Inventory') : [];
-  out.moves = has_(u, 'restocker', 'teamleader') ? rows_('StockMoves') : [];
+  out.inventory = has_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor') ? rows_('Inventory') : [];
+  out.moves = has_(u, 'restocker', 'teamleader', 'supervisor') ? rows_('StockMoves') : [];
   out.sales = has_(u, 'sales') ? rows_('Sales') : [];
-  out.reports = has_(u, 'scheduler', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
+  out.reports = has_(u, 'scheduler', 'supervisor', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
   out.reports.forEach(function (r) {
     try { r.data = JSON.parse(r.data || '{}'); } catch (e) { r.data = {}; }
     r.urgent = truthy_(r.urgent);
     delete r.device;
   });
-  if (has_(u, 'teamleader')) {
+  if (has_(u, 'teamleader', 'supervisor')) {
     out.photos = out.photos.concat(rows_('Photos').filter(function (p) { return String(p.jobId).indexOf('R-') === 0 && !out.photos.some(function (q) { return q.photoId === p.photoId; }); }));
   }
   ['photos', 'signoffs', 'timelog'].forEach(function (k) {
@@ -353,7 +390,7 @@ function saveItem_(u, d) {
 }
 
 function moveStock_(u, d) {
-  need_(u, 'restocker', 'cleaner', 'teamleader');
+  need_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor');
   const change = Number(d.change);
   if (!change) throw new Error('Enter how many were added or used.');
   if (change > 0 && !has_(u, 'restocker')) throw new Error('Only restockers can add stock.');
@@ -422,7 +459,7 @@ function submitReport_(u, d) {
     reportId: d.reportId, type: d.type, title: d.title || d.type, site: d.site, date: d.date, email: u.email, name: u.name,
     summary: String(d.summary || '').slice(0, 500), issues: num_(d.issues), urgent: !!d.urgent, data: d.data || {},
     photoIds: (d.photoIds || []).join(', '), docUrl: '', signatureUrl: sigFile ? sigFile.getUrl() : '', timestamp: new Date(),
-    lat: num_(d.lat), lng: num_(d.lng), accuracy: num_(d.accuracy), address: d.address || '', device: d.device || {},
+    lat: num_(d.lat), lng: num_(d.lng), accuracy: num_(d.accuracy), address: d.address || '', device: d.device || {}, status: 'Submitted',
   };
   if (d.makeDoc) rec.docUrl = buildReportDoc_(rec, d.printable || [], sigFile);
 
@@ -433,6 +470,55 @@ function submitReport_(u, d) {
     delete out.device;
     return out;
   });
+}
+
+/**
+ * Manager review — the "Reviewed by" / "Manager Review if Required" blocks in the templates.
+ * d = { reportId, note, followUpClosed: 'Yes' | 'No' | 'Not applicable', closeOutRef }
+ */
+function reviewReport_(u, d) {
+  need_.apply(null, [u].concat(REVIEW_ROLES));
+  const r = find_('Reports', 'reportId', d.reportId);
+  if (!r) throw new Error('Report not found.');
+  if (r.email === u.email && u.roles.indexOf('owner') < 0) throw new Error('Someone else must review your own report.');
+  const fu = ['Yes', 'No', 'Not applicable'].indexOf(d.followUpClosed) >= 0 ? d.followUpClosed : 'Not applicable';
+  const patch = { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: u.name, reviewedAt: new Date(),
+    reviewNote: String(d.note || '').slice(0, 1000), followUpClosed: fu, closeOutRef: String(d.closeOutRef || '').slice(0, 200) };
+  if (r.docUrl) appendToDoc_(r.docUrl, 'Manager Review', [['Reviewed by', u.name],
+    ['Review date', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')], ['Follow up closed', fu],
+    ['Close out reference', patch.closeOutRef || '—'], ['Review note', patch.reviewNote || '—']]);
+  return withLock_(function () { return reportOut_(update_('Reports', 'reportId', d.reportId, patch)); });
+}
+
+// Records that a client-facing report went to the client ("Date sent"). d = { reportId, sentTo }
+function markReportSent_(u, d) {
+  need_.apply(null, [u].concat(REVIEW_ROLES));
+  const r = find_('Reports', 'reportId', d.reportId);
+  if (!r) throw new Error('Report not found.');
+  if (CLIENT_FACING.indexOf(r.type) < 0) throw new Error('Only client reports are sent to clients.');
+  if (!r.reviewedBy) throw new Error('Review the report before marking it as sent.');
+  const patch = { status: 'Sent', sentBy: u.name, sentAt: new Date(), sentTo: String(d.sentTo || '').slice(0, 200) };
+  if (r.docUrl) appendToDoc_(r.docUrl, 'Report Sent', [['Date sent', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')],
+    ['Sent by', u.name], ['Sent to', patch.sentTo || '—']]);
+  return withLock_(function () { return reportOut_(update_('Reports', 'reportId', d.reportId, patch)); });
+}
+
+function reportOut_(r) {
+  const o = cleanRow_(r);
+  try { o.data = JSON.parse(o.data || '{}'); } catch (e) { o.data = {}; }
+  o.urgent = truthy_(o.urgent);
+  delete o.device;
+  return o;
+}
+
+function appendToDoc_(url, heading, rows) {
+  try {
+    const doc = DocumentApp.openByUrl(url);
+    const body = doc.getBody();
+    body.appendParagraph(heading).setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    body.appendTable(rows.map(function (x) { return [String(x[0]), String(x[1])]; })).setFontSize(9);
+    doc.saveAndClose();
+  } catch (e) { /* the Doc may have been moved or deleted; the Sheet still records the review */ }
 }
 
 function applyStockCount_(u, site, counts, reportId) {

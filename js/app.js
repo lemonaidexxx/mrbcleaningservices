@@ -23,6 +23,20 @@
   const me = () => S.data.user;
   const has = (...r) => me().roles.includes('owner') || r.some((x) => me().roles.includes(x));
   const isOwner = () => me().roles.includes('owner');
+  // Roles as the Mr. B folder names them.
+  const ROLE_INFO = {
+    owner: { label: 'Owner / Manager', desc: 'Everything: the Overview, Team, reviews of supervisor and client reports, and sending reports to clients. Can preview the app as any role.' },
+    scheduler: { label: 'Scheduler', desc: 'Creates and assigns jobs, sees the calendar, who is working, photos and sign-offs, and all site reports.' },
+    supervisor: { label: 'Site Supervisor', desc: 'Completes the Supervisor Shift Report & Handover and the client Daily Shift Report, reviews Team Leader checks and client service reports, and sends client reports once reviewed. Sees attendance, stock and every site report.' },
+    teamleader: { label: 'Team Leader', desc: 'Completes the Daily Site Inspection (opening check and closing inspection) and the Stock Count, and can write a Cleaning Service Report.' },
+    cleaner: { label: 'Cleaner', desc: 'Sees their own jobs, clocks in and out, takes geotagged photos, collects customer sign-off, logs supplies used and can write a Cleaning Service Report.' },
+    restocker: { label: 'Restocker', desc: 'Manages supplies, restocks, the shopping list and stock counts.' },
+    sales: { label: 'Sales', desc: 'Records sales and payments, and sees completed jobs that still need invoicing.' },
+  };
+  const roleLabel = (r) => (ROLE_INFO[r] || { label: r }).label;
+  const canReview = () => has('supervisor');
+  const CLIENT_FACING = ['client', 'service'];
+  const needsReview = (r) => !r.reviewedBy && (['shift', 'client', 'service'].includes(r.type) || r.urgent);
 
   function toast(msg, bad) {
     const t = document.createElement('div');
@@ -104,6 +118,7 @@
   async function startSession(credential) {
     if (S.starting) return;               // ignore a second sign-in while one is loading
     S.starting = true;
+    S.full = null; S.previewKey = ''; API.setReadOnly(false);
     if (credential) { API.setToken(credential); sessionStorage.setItem('mrb_token', credential); }
     const card = $('.login-card');
     if (card) card.insertAdjacentHTML('beforeend', '<p class="muted small" id="signing-in">Signing you in… this can take up to 10 seconds.</p>');
@@ -121,7 +136,42 @@
     if (!S.data) showLogin(err ? err + ' If you have more than one Google account, sign in again and choose the right one.' : '');
   }
 
+  /* ------------------------------------------- owner: preview as a role */
+  // The owner can see exactly what each role sees. The data is narrowed with the same
+  // rules the server uses, and saving is switched off until the preview ends.
+  const realOwner = () => (S.full ? S.full.user : S.data.user).roles.includes('owner');
+  function previewChoices() {
+    const all = S.full || S.data;
+    const out = [];
+    API.ROLES.filter((r) => r !== 'owner').forEach((r) => {
+      const people = all.staff.filter((s) => s.active && s.roles.includes(r));
+      if (people.length) people.forEach((p) => out.push({ key: r + '|' + p.email, label: `${roleLabel(r)} — ${p.name}`, user: { email: p.email, name: p.name, roles: p.roles } }));
+      else out.push({ key: r + '|', label: `${roleLabel(r)} (example — nobody has this role yet)`, user: { email: 'example-' + r + '@preview', name: 'Example ' + roleLabel(r), roles: [r] } });
+    });
+    return out;
+  }
+  function enterPreview(key) {
+    if (!key) return exitPreview();
+    const c = previewChoices().find((x) => x.key === key);
+    if (!c) return;
+    if (!S.full) S.full = S.data;
+    S.previewKey = key;
+    S.data = API.scope(S.full, c.user);
+    API.setReadOnly(true);
+    S.view = null;
+    render();
+    window.scrollTo(0, 0);
+  }
+  function exitPreview() {
+    if (S.full) S.data = S.full;
+    S.full = null; S.previewKey = '';
+    API.setReadOnly(false);
+    S.view = null;
+    render();
+  }
+
   function signOut() {
+    S.full = null; S.previewKey = ''; API.setReadOnly(false);
     sessionStorage.removeItem('mrb_token');
     API.setToken(null);
     S.data = null; S.view = null;
@@ -132,15 +182,21 @@
   /* --------------------------------------------------------------- shell */
   const TABS = [
     { id: 'overview', label: 'Overview', icon: '◎', ok: () => isOwner() },
-    { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'scheduler') },
+    { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'supervisor', 'scheduler') },
     { id: 'schedule', label: 'Schedule', icon: '▦', ok: () => has('scheduler') },
     { id: 'myjobs', label: 'My jobs', icon: '✓', ok: () => me().roles.includes('cleaner') || S.data.jobs.some((j) => emails(j).includes(me().email)) },
-    { id: 'stock', label: 'Stock', icon: '▤', ok: () => has('restocker', 'teamleader') },
+    { id: 'stock', label: 'Stock', icon: '▤', ok: () => has('restocker', 'teamleader', 'supervisor') },
     { id: 'sales', label: 'Sales', icon: '$', ok: () => has('sales') },
     { id: 'records', label: 'Photos & sign-offs', icon: '◉', ok: () => has('scheduler') },
     { id: 'team', label: 'Team', icon: '☺', ok: () => isOwner() },
   ];
   const tabs = () => TABS.filter((t) => t.ok());
+  // Which pages someone with only role r would get (for the Team page's role table).
+  function roleSees(r, t) {
+    const saved = S.data.user;
+    S.data.user = { email: '-', name: '-', roles: [r] };
+    try { return r === 'cleaner' && t.id === 'myjobs' ? true : t.ok(); } finally { S.data.user = saved; }
+  }
   const defaultView = () => (tabs()[0] || { id: 'myjobs' }).id;
 
   function render() {
@@ -148,10 +204,15 @@
     const view = S.view === 'job' ? 'job' : (tabs().some((t) => t.id === S.view) ? S.view : defaultView());
     S.view = view;
     app.innerHTML = `
+      ${S.full ? `<div class="preview-bar" role="status"><span>👁 Previewing as <strong>${esc(u.name)}</strong> · ${esc(u.roles.map(roleLabel).join(', '))}. This is what they see; nothing is saved.</span>
+        <button class="btn sm" data-act="exit-preview">Exit preview</button></div>` : ''}
       <header class="top">
         <div class="brand"><img src="assets/logo.png" alt=""><span>MRB <b>Staff</b></span></div>
         ${API.DEMO ? '<span class="pill demo">Demo data</span>' : ''}
-        <div class="who"><span class="avatar sm">${esc(initials(u.name))}</span><span class="who-text"><strong>${esc(u.name)}</strong><small>${esc(u.roles.join(', '))}</small></span>
+        <div class="who">
+          ${realOwner() ? `<label class="preview-pick"><span class="sr-only">Preview the app as</span><select data-act-preview aria-label="Preview the app as another role">
+            <option value="">👁 Preview as…</option>${previewChoices().map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
+          <span class="avatar sm">${esc(initials(u.name))}</span><span class="who-text"><strong>${esc(u.name)}</strong><small>${esc(u.roles.map(roleLabel).join(', '))}</small></span>
           <button class="btn ghost sm" data-act="refresh" title="Reload data">↻</button>
           <button class="btn ghost sm" data-act="signout">Sign out</button></div>
       </header>
@@ -189,6 +250,7 @@
           ${kpi('Low stock', low.length, low.map((i) => i.item).slice(0, 2).join(', ') || 'all good', low.length ? 'warn' : '')}
         </div>
         ${urgentReports().length ? `<section class="card warn-card"><h2>Needs attention</h2>${reportList(urgentReports())}</section>` : ''}
+        ${reviewCard()}
         <section class="card"><h2>Site checks today</h2>${siteStatusTable()}</section>
         <div class="grid2">
           <section class="card"><h2>Who is working now</h2>${working.length ? `<ul class="list">${working.map((w) => `<li><span class="avatar sm">${esc(initials(w.name))}</span><div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small>${w.address ? `<small class="muted">${esc(w.address)}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in right now.</p>'}</section>
@@ -208,7 +270,9 @@
         .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 40);
       return `
         <h1 class="page-title">Site checks</h1>
-        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><span class="li">${d.icon}</span><strong>${esc(d.title)}</strong><small>${esc(d.intro.split('.')[0])}.</small></button>`).join('')}</div>
+        <p class="muted">You are signed in as <strong>${esc(me().roles.map(roleLabel).join(', '))}</strong>. ${forms.length ? 'These are the forms for your role:' : 'Your role views reports but does not fill in these forms.'}</p>
+        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><span class="li">${d.icon}</span><strong>${esc(d.title)}</strong><small>${esc(d.intro.split('.')[0])}.</small><small class="who-fills">Filled in by: ${esc(d.roles.map(roleLabel).join(', '))}</small></button>`).join('')}</div>
+        ${reviewCard()}
         <section class="card"><h2>Today at each site</h2>${siteStatusTable()}</section>
         <section class="card"><div class="page-head"><h2>Submitted reports</h2>
           <div class="row"><select data-act-filter="site" aria-label="Filter by site"><option value="">All sites</option>${cfg.SITES.map((s) => `<option ${s === site ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -306,7 +370,7 @@
       const low = inv.filter((i) => Number(i.qty) <= Number(i.minQty));
       return `
         <div class="page-head"><h1 class="page-title">Stock</h1><div class="row">
-          ${has('teamleader', 'restocker') ? '<button class="btn ghost" data-act="open-form" data-form="stock">▤ Stock count</button>' : ''}
+          ${has('teamleader', 'restocker', 'supervisor') ? '<button class="btn ghost" data-act="open-form" data-form="stock">▤ Stock count</button>' : ''}
           ${has('restocker') ? '<button class="btn" data-act="edit-item">+ New item</button>' : ''}</div></div>
         <div class="row site-tabs">${sites.map((s) => `<button class="chip ${s === S.stockSite ? 'on' : ''}" data-act="stock-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>
         <div class="kpis">${kpi('Items', inv.length, 'tracked at ' + S.stockSite)}${kpi('Low stock', low.length, low.length ? 'need reordering' : 'all good', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? 'by ' + r.name : 'no count yet'; })())}</div>
@@ -355,16 +419,20 @@
         <section class="card"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Google account</th><th>Roles</th><th>This week</th><th>Status</th><th></th></tr></thead><tbody>
           ${staff.map((s) => { const d = dist.find((x) => x.email === s.email); const w = working.find((x) => x.email === s.email);
             return `<tr class="${s.active ? '' : 'inactive'}"><td><span class="avatar xs">${esc(initials(s.name))}</span> <strong>${esc(s.name)}</strong></td><td>${esc(s.email)}</td>
-            <td>${s.roles.map((r) => `<span class="pill role">${esc(r)}</span>`).join(' ')}</td><td>${d ? `${d.jobs} jobs · ${d.hours.toFixed(1)} h` : '—'}</td>
+            <td>${s.roles.map((r) => `<span class="pill role">${esc(roleLabel(r))}</span>`).join(' ')}</td><td>${d ? `${d.jobs} jobs · ${d.hours.toFixed(1)} h` : '—'}</td>
             <td>${!s.active ? '<span class="pill">Inactive</span>' : w ? '<span class="pill st-prog">Working</span>' : '<span class="pill">Off</span>'}</td>
             <td class="row-actions"><button class="btn sm ghost" data-act="edit-staff" data-email="${esc(s.email)}">Edit</button></td></tr>`; }).join('')}
         </tbody></table></div></section>
-        <section class="card"><h2>What each role can do</h2><dl class="dl roles-dl">
-          <dt>owner</dt><dd>Everything, including the Overview and Team pages.</dd>
-          <dt>scheduler</dt><dd>Creates and assigns jobs, sees the calendar, who is working, photos and sign-offs.</dd>
-          <dt>cleaner</dt><dd>Sees their own jobs, clocks in and out, takes geotagged photos, collects customer sign-off, logs supplies used.</dd>
-          <dt>restocker</dt><dd>Manages supplies, restocks and the shopping list.</dd>
-          <dt>sales</dt><dd>Records sales and payments, sees completed jobs that still need invoicing.</dd></dl></section>`;
+        <section class="card"><h2>What each role can do</h2>
+          <p class="small muted">Use <strong>👁 Preview as…</strong> at the top to see the app exactly as each role sees it.</p>
+          <div class="table-wrap"><table class="roles-t"><thead><tr><th>Role</th><th>What they do</th><th>Forms they fill in</th><th>Pages</th><th></th></tr></thead><tbody>
+          ${API.ROLES.map((r) => {
+            const forms = Object.values(Forms.DEFS).filter((d) => d.roles.includes(r) || r === 'owner').map((d) => d.title);
+            const pages = TABS.filter((t) => roleSees(r, t)).map((t) => t.label);
+            const first = S.data.staff.find((s) => s.active && s.roles.includes(r) && r !== 'owner');
+            return `<tr><td><strong>${esc(roleLabel(r))}</strong></td><td>${esc(ROLE_INFO[r].desc)}</td><td>${esc(forms.join(', ') || '—')}</td><td>${esc(pages.join(', '))}</td>
+              <td>${r !== 'owner' ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc(r + '|' + (first ? first.email : ''))}">👁 Preview</button>` : ''}</td></tr>`;
+          }).join('')}</tbody></table></div></section>`;
     },
   };
 
@@ -379,23 +447,48 @@
   function siteStatusTable() {
     const t = today();
     const cell = (r, okText) => r ? `<button class="link-btn" data-act="open-report" data-id="${esc(r.reportId)}">${r.urgent ? '⚠ ' : r.issues ? '• ' : '✓ '}${esc(okText(r))}</button>` : '<span class="pill warn">Not done</span>';
-    return `<div class="table-wrap"><table><thead><tr><th>Site</th><th>Opening check</th><th>Closing inspection</th><th>Shift report</th><th>Last stock count</th></tr></thead><tbody>
+    return `<div class="table-wrap"><table><thead><tr><th>Site</th><th>Opening check<small class="block muted">Team Leader</small></th><th>Closing inspection<small class="block muted">Team Leader</small></th><th>Shift report<small class="block muted">Site Supervisor</small></th><th>Client report<small class="block muted">Supervisor → Manager</small></th><th>Last stock count</th></tr></thead><tbody>
       ${cfg.SITES.map((s) => {
         const open = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Opening Check' && r.date === t);
         const close = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Closing Inspection' && r.date === t);
         const shift = lastReport(s, (r) => r.type === 'shift' && r.date === t);
+        const client = lastReport(s, (r) => r.type === 'client' && r.date === t);
         const stock = lastReport(s, (r) => r.type === 'stock');
         return `<tr><td><strong>${esc(s)}</strong></td><td>${cell(open, (r) => r.name.split(' ')[0] + ' · ' + niceTime(r.timestamp).split(', ').pop())}</td>
           <td>${cell(close, (r) => r.issues ? r.issues + ' issue' + (r.issues > 1 ? 's' : '') : 'All done')}</td>
-          <td>${cell(shift, (r) => r.name.split(' ')[0])}</td>
+          <td>${cell(shift, (r) => r.name.split(' ')[0] + ' · ' + reviewState(r))}</td>
+          <td>${cell(client, (r) => reviewState(r))}</td>
           <td>${stock ? cell(stock, (r) => niceDate(r.date)) : '<span class="pill">None yet</span>'}</td></tr>`;
       }).join('')}</tbody></table></div>`;
+  }
+  function reviewState(r) {
+    if (r.status === 'Sent' || r.sentAt) return 'Sent';
+    if (r.reviewedBy) return 'Reviewed';
+    return ['shift', 'client', 'service'].includes(r.type) ? 'Awaiting review' : 'Submitted';
+  }
+  function reviewQueue() {
+    if (!canReview()) return [];
+    return S.data.reports.filter((r) => needsReview(r) && (isOwner() || r.email !== me().email))
+      .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+  }
+  function toSend() {
+    if (!canReview()) return [];
+    return S.data.reports.filter((r) => CLIENT_FACING.includes(r.type) && r.reviewedBy && !r.sentAt);
+  }
+  function reviewCard() {
+    const q = reviewQueue(), s = toSend();
+    if (!canReview()) return '';
+    return `<section class="card ${q.length ? 'warn-card' : ''}"><h2>Waiting for your review (${q.length})</h2>
+      <p class="small muted">Supervisor shift reports, client reports, service reports and urgent checks. Open one to review it${isOwner() ? '' : ' (you cannot review your own)'}.</p>
+      ${q.length ? reportList(q) : '<p class="empty">Nothing waiting. 👍</p>'}
+      ${s.length ? `<h3 class="rsec">Reviewed, ready to send to the client (${s.length})</h3>${reportList(s)}` : ''}</section>`;
   }
   function reportList(list) {
     if (!list.length) return '<p class="empty">No reports yet.</p>';
     return `<ul class="list">${list.map((r) => `<li><span class="avatar sm ${r.urgent ? 'bad' : r.issues ? 'warn' : 'ok'}">${r.urgent ? '!' : r.issues ? r.issues : '✓'}</span>
       <div><button class="link-btn strong" data-act="open-report" data-id="${esc(r.reportId)}">${esc(r.title)} · ${esc(r.site)}</button>
-      <small>${esc(niceDate(r.date))} · ${esc(r.name)}${r.docUrl ? ` · <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a>` : ''}</small>
+      <span class="pill ${{ Sent: 'st-done', Reviewed: 'st-prog', 'Awaiting review': 'warn' }[reviewState(r)] || ''}">${esc(reviewState(r))}</span>
+      <small>${esc(niceDate(r.date))} · ${esc(r.name)}${r.reviewedBy ? ' · reviewed by ' + esc(r.reviewedBy) : ''}${r.docUrl ? ` · <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a>` : ''}</small>
       <small class="muted">${esc(r.summary)}</small></div></li>`).join('')}</ul>`;
   }
   function valueHtml(f, v) {
@@ -423,11 +516,71 @@
       if (!fields.length) return '';
       return `<h3 class="rsec">${esc(s.title)}</h3><dl class="dl">${fields.map((f) => `<dt>${esc(f.label || (f.type === 'declaration' ? 'Declaration' : f.type === 'counts' ? 'Quantities' : ''))}</dt><dd>${valueHtml(f, d[f.id])}</dd>`).join('')}</dl>`;
     }).join('') : '';
-    modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''}</p>
+    const own = r.email === me().email;
+    const mayReview = canReview() && (isOwner() || !own);
+    const clientFacing = CLIENT_FACING.includes(r.type);
+    const review = `<section class="review-box"><h3>${clientFacing ? 'Report Review' : 'Manager Review'}</h3><dl class="dl">
+        <dt>Prepared by</dt><dd>${esc(r.name)} · ${esc(niceTime(r.timestamp))}</dd>
+        <dt>Reviewed by</dt><dd>${r.reviewedBy ? `${esc(r.reviewedBy)} · ${esc(niceTime(r.reviewedAt))}` : '<span class="pill warn">Not reviewed yet</span>'}</dd>
+        ${r.reviewedBy ? `<dt>Follow up closed</dt><dd>${esc(r.followUpClosed || '—')}${r.closeOutRef ? ' · ref ' + esc(r.closeOutRef) : ''}</dd>${r.reviewNote ? `<dt>Review note</dt><dd>${esc(r.reviewNote)}</dd>` : ''}` : ''}
+        ${clientFacing ? `<dt>Date sent</dt><dd>${r.sentAt ? `${esc(niceTime(r.sentAt))} by ${esc(r.sentBy)}${r.sentTo ? ' to ' + esc(r.sentTo) : ''}` : '<span class="muted">Not sent</span>'}</dd>` : ''}</dl>
+      <div class="actions">
+        ${mayReview && !r.reviewedBy ? `<button class="btn ok" data-act="review-report" data-id="${esc(r.reportId)}">✔ Review this report</button>` : ''}
+        ${canReview() && clientFacing && r.reviewedBy && !r.sentAt ? `<button class="btn" data-act="send-report" data-id="${esc(r.reportId)}">✉ Mark as sent to client</button>` : ''}
+        ${canReview() && own && !isOwner() && !r.reviewedBy ? '<small class="muted">Another supervisor or the manager must review your own report.</small>' : ''}
+      </div></section>`;
+    modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''} · <span class="pill">${esc(reviewState(r))}</span></p>
       <p>${esc(r.summary)}</p>
       ${r.docUrl ? `<p><a class="btn" href="${esc(r.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a></p>` : ''}
+      ${review}
       ${body || '<p class="muted">Sample report (no details in demo data).</p>'}
       ${r.address ? `<p class="small muted">Submitted at ${esc(r.address)} (${esc(r.lat)}, ${esc(r.lng)})</p>` : ''}`, { wide: true });
+  }
+  function reviewForm(id) {
+    const r = S.data.reports.find((x) => x.reportId === id);
+    if (!r) return;
+    const m = modal('Review · ' + r.title, `<form class="form">
+      <p class="muted">${esc(r.site)} · ${esc(niceDate(r.date))} · prepared by ${esc(r.name)}</p>
+      <fieldset class="opts"><legend>Follow up closed</legend><div class="opt-row">${['Yes', 'No', 'Not applicable'].map((o, i) => `<label class="opt"><input type="radio" name="followUpClosed" value="${o}" ${i === (r.issues ? 1 : 2) ? 'checked' : ''}><span>${o}</span></label>`).join('')}</div></fieldset>
+      <label>Close out reference<input name="closeOutRef" placeholder="Optional, e.g. work order or email reference"></label>
+      <label>Review note<textarea name="note" rows="3" placeholder="Optional comments for the supervisor"></textarea></label>
+      <p class="small muted">Saves your name and the review date on the report${API.DEMO ? '' : ' and adds a Manager Review block to its Google Doc'}.</p>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ok">Save review</button></div></form>`);
+    m.querySelector('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const d = formData(e.target);
+      run('Saving review…', async () => {
+        const rec = await API.call('reviewReport', { reportId: id, followUpClosed: d.followUpClosed, closeOutRef: d.closeOutRef, note: d.note });
+        Object.assign(r, rec);
+        closeModal(); render(); toast('Review saved'); openReport(id);
+      });
+    });
+  }
+  function sendForm(id) {
+    const r = S.data.reports.find((x) => x.reportId === id);
+    if (!r) return;
+    const client = S.data.clients.find((c) => c.name === r.site);
+    const m = modal('Send to client · ' + r.title, `<form class="form">
+      <p class="muted">${esc(r.site)} · ${esc(niceDate(r.date))} · reviewed by ${esc(r.reviewedBy)}</p>
+      <label>Client email<input name="sentTo" type="email" value="${esc(client ? client.email : '')}" placeholder="name@client.com.au"></label>
+      ${r.docUrl ? `<p class="small">Share the <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a> with the client, or download it as PDF (File → Download) and attach it to your email.</p>` : ''}
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button>
+        <button type="button" class="btn ghost" data-act="mailto" data-id="${esc(id)}">Open email draft</button><button class="btn ok">Mark as sent</button></div></form>`);
+    m.querySelector('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const d = formData(e.target);
+      run('Saving…', async () => {
+        const rec = await API.call('markReportSent', { reportId: id, sentTo: d.sentTo });
+        Object.assign(r, rec);
+        closeModal(); render(); toast('Marked as sent'); openReport(id);
+      });
+    });
+  }
+  function mailtoReport(id) {
+    const r = S.data.reports.find((x) => x.reportId === id);
+    const to = ($('[name=sentTo]') || {}).value || '';
+    const body = `Hello,\n\nPlease find the ${r.title} for ${r.site} on ${niceDate(r.date)}.\n\n${r.summary}\n\n${r.docUrl ? 'Report: ' + r.docUrl + '\n\n' : ''}Kind regards,\n${me().name}\n${cfg.BUSINESS.name}\n${cfg.BUSINESS.phone}`;
+    window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`${r.title} – ${r.site} – ${r.date}`)}&body=${encodeURIComponent(body)}`;
   }
   function openForm(type) {
     Forms.open(type, {
@@ -436,6 +589,7 @@
       staffNames: () => S.data.staff.filter((s) => s.active).map((s) => s.name),
       sitesAndClients: () => [...new Set(cfg.SITES.concat(S.data.clients.map((c) => c.name)))],
       inventory: () => S.data.inventory,
+      reports: () => S.data.reports,
       attendance: () => {
         const t = today(), by = {};
         S.data.timelog.filter((l) => String(l.timestamp).slice(0, 10) === t || ymd(new Date(l.timestamp)) === t)
@@ -569,7 +723,7 @@
     modal(s.email ? 'Edit staff' : 'Add staff', `<form data-form="staff" class="form">
       <label>Google account email<input type="email" name="email" value="${esc(s.email || '')}" ${s.email ? 'readonly' : ''} required placeholder="name@gmail.com"></label>
       <div class="cols2"><label>Name<input name="name" value="${esc(s.name || '')}" required></label><label>Phone<input name="phone" type="tel" value="${esc(s.phone || '')}"></label></div>
-      <fieldset><legend>Roles</legend><div class="checks">${S.data.roles.map((r) => `<label class="check"><input type="checkbox" name="roles" value="${r}" ${s.roles.includes(r) ? 'checked' : ''}> ${r}</label>`).join('')}</div></fieldset>
+      <fieldset><legend>Roles</legend><div class="checks">${S.data.roles.map((r) => `<label class="check"><input type="checkbox" name="roles" value="${r}" ${s.roles.includes(r) ? 'checked' : ''}> ${esc(roleLabel(r))}</label>`).join('')}</div></fieldset>
       <label class="check"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}> Active (can sign in)</label>
       <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Save</button></div></form>`);
   }
@@ -681,11 +835,17 @@
       'open-form': () => openForm(b.dataset.form),
       'open-report': () => openReport(id),
       'stock-site': () => { S.stockSite = b.dataset.site; render(); },
+      'review-report': () => reviewForm(id),
+      'send-report': () => sendForm(id),
+      mailto: () => mailtoReport(id),
+      'exit-preview': () => exitPreview(),
+      'preview-role': () => enterPreview(b.dataset.key),
     };
     if (A[a]) A[a]();
   });
 
   document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-act-preview]')) { enterPreview(e.target.value); return; }
     const f = e.target.closest('[data-act-filter]');
     if (!f) return;
     if (f.dataset.actFilter === 'site') S.siteFilter = f.value;

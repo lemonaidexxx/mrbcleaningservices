@@ -294,3 +294,19 @@ body.busy .busy-overlay { display: grid; }
   .count-row { grid-template-columns: 1fr 90px; }
   .mini.cols { columns: 1; }
 }
+
+/* ---- role preview, reviews, client report ---- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.preview-bar { position: sticky; top: 0; z-index: 30; display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff3c4; color: #5a4300; border-bottom: 1px solid #e8d27a; padding: .5rem 1rem; font-size: .9rem; }
+.preview-pick select { font: inherit; font-size: .85rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 15rem; }
+.review-box { border: 1px solid var(--line); border-radius: 12px; padding: .75rem 1rem; margin: .75rem 0; background: #f7fafd; }
+.review-box h3 { margin: 0 0 .4rem; font-size: 1rem; }
+.autofill-bar { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; background: #eaf3fc; border: 1px solid #cfe2f6; border-radius: 12px; padding: .6rem .8rem; margin: .5rem 0 1rem; }
+.autofill-bar small { flex: 1 1 16rem; }
+.launch .who-fills { margin-top: .35rem; font-size: .75rem; color: var(--blue); }
+.roles-t td { vertical-align: top; font-size: .88rem; }
+.roles-t td:first-child { white-space: nowrap; }
+.ftable input.ro { background: transparent; border-color: transparent; font-weight: 600; }
+th small.block { font-weight: 400; font-size: .72rem; }
+.list .pill { margin-left: .35rem; vertical-align: middle; }
+@media (max-width: 640px) { .top .who { flex-wrap: wrap; justify-content: flex-end; } .preview-pick { order: 10; flex-basis: 100%; } .preview-pick select { width: 100%; max-width: none; } }

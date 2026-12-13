@@ -3,14 +3,17 @@
 - `index.html` is the public website, with contact details and a staff login link.
 - `app.html` is the staff web app. It has a dashboard for each role:
 
-| Role | Sees |
-|---|---|
-| owner | Everything: overview (site checks today, urgent issues, jobs today, who is working now, sales, unpaid, low stock, work distribution), Team |
-| teamleader | **Site checks**: Daily Site Inspection (opening and closing), Stock Count & Replenishment, Shift Report & Handover, Cleaning Service Report. Also sees stock per site |
-| scheduler | Weekly schedule (calendar), creates and assigns jobs, who is working, site reports, photos and sign-offs |
-| cleaner | Their jobs, clock in/out with GPS, geotagged photos, customer sign-off, supplies used |
-| restocker | Stock levels, shopping list, restocks, usage history |
-| sales | Sales and payments, completed jobs not yet invoiced |
+| Role | Fills in | Sees |
+|---|---|---|
+| Owner / Manager | Any form | Everything: overview (site checks today, reports waiting for review, urgent issues, jobs, who is working, sales, low stock, work distribution), Team. Reviews reports and sends client reports. **Preview as…** shows the app exactly as any role sees it |
+| Site Supervisor | Supervisor Shift Report & Handover, Daily Shift Report (client), plus any Team Leader form | Site checks with a review queue, attendance, stock per site. Reviews Team Leader checks and client reports (not their own) and marks client reports as sent |
+| Team Leader | Daily Site Inspection (opening check / closing inspection), Stock Count & Replenishment, Cleaning Service Report | Site checks and stock per site |
+| Scheduler | — | Weekly schedule (calendar), creates and assigns jobs, who is working, all site reports, photos and sign-offs |
+| Cleaner | Cleaning Service Report | Their jobs, clock in/out with GPS, geotagged photos, customer sign-off, supplies used |
+| Restocker | Stock Count & Replenishment | Stock levels, shopping list, restocks, usage history |
+| Sales | — | Sales and payments, completed jobs not yet invoiced |
+
+**Report flow** (from the Mr. B templates): Team Leader → closing inspection and stock count · Site Supervisor → supervisor shift report and handover, then the client Daily Shift Report (one click fills it in from that day's inspection, shift report and stock) · Manager → **Reviewed by** (follow-up closed, close-out reference) → **Date sent** to the client. Reviews and sends are written into the Sheet and appended to the report's Google Doc.
 
 Everything is stored in the owner's Google account:
 
@@ -18,10 +21,11 @@ Everything is stored in the owner's Google account:
 - **In-app forms** replace the Google Forms and Word templates in the "Mr. B" Drive folder, with the same questions and answer choices:
   - Daily Site Inspection
   - Stock Count & Replenishment
-  - Supervisor Shift Report & Handover
-  - Cleaning Service Report
+  - Supervisor Shift Report & Handover (Cleaning_Supervisor_Shift_Report_and_Handover_Template.docx)
+  - Daily Shift Report – client (Mr_B_Shift_Report.docx)
+  - Cleaning Service Report (Mr_B_Service_Report.docx)
 
-  Closing inspections, shift reports and service reports each become a Google Doc in `Reports/<site>`. Stock counts update the stock levels for that site.
+  Closing inspections, supervisor shift reports, client daily reports and service reports each become a Google Doc in `Reports/<site>`. Stock counts update the stock levels for that site.
 - Sites are set in `js/config.js` (`SITES`). The 18 stock items are listed in `js/forms.js`.
 - **Google Drive** folder "MRB Cleaning App": geotagged photos (one folder per job), signatures and job reports.
 - **Google Docs**: one job report per sign-off, with photos, signature, location and device details.
@@ -78,7 +82,7 @@ GOOGLE_CLIENT_ID: '….apps.googleusercontent.com',
 ### 4. Add your staff
 1. Open `https://lemonaidexxx.github.io/mrbcleaningservices/app.html` and sign in.
 2. Go to **Team → Add staff**.
-3. Enter each person's Google email and tick their roles. Team leaders (Tareq, Nicca, John Marco, Christian) get **teamleader**.
+3. Enter each person's Google email and tick their roles. Team Leaders (Tareq, Nicca, John Marco, Christian) get **Team Leader**; your site supervisor gets **Site Supervisor**.
 
 ### When you change `Code.gs` later
 Go to **Deploy → Manage deployments**, edit the deployment, set **Version** to **New version**, then click **Deploy**. The URL stays the same.

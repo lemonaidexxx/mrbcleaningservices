@@ -60,14 +60,13 @@
     inspection: {
       title: 'Daily Site Inspection',
       icon: '✔',
-      roles: ['teamleader'],
+      roles: ['teamleader', 'supervisor'],
       intro: 'Complete the OPENING check at shift start and the CLOSING inspection before leaving. Record actual conditions; do not mark incomplete work as completed. Report urgent safety issues to management immediately.',
       sections: [
         { title: 'Inspection details', fields: [
           { id: 'teamLeader', type: 'text', label: 'Team Leader', default: 'me', readonly: true },
           { id: 'site', type: 'radio', label: 'Site / client', optionsFrom: 'sites', required: true },
           { id: 'date', type: 'date', label: 'Shift date', default: 'today', required: true },
-          { id: 'time', type: 'time', label: 'Time', default: 'now' },
           { id: 'inspectionType', type: 'radio', label: 'Inspection type', options: ['Pre-start', 'Closing Inspection'], required: true },
         ] },
         { title: 'OPENING CHECK | Start of shift', showIf: { field: 'inspectionType', is: 'Pre-start' }, fields: [
@@ -101,7 +100,7 @@
     stock: {
       title: 'Stock Count & Replenishment',
       icon: '▤',
-      roles: ['teamleader', 'restocker'],
+      roles: ['teamleader', 'restocker', 'supervisor'],
       intro: 'Count stock on hand; record any damaged items and replenishment requests. Submit weekly or whenever supplies need ordering.',
       sections: [
         { title: 'Count details', fields: [
@@ -128,9 +127,9 @@
     },
 
     shift: {
-      title: 'Shift Report & Handover',
+      title: 'Supervisor Shift Report & Handover',
       icon: '☰',
-      roles: ['teamleader'],
+      roles: ['supervisor'],
       intro: 'Complete at the end of every shift. Tick completed items, record exceptions, attach clear evidence, and identify anything the next supervisor must follow up.',
       sections: [
         { title: 'Report Details', fields: [
@@ -152,7 +151,7 @@
           { id: 'attendance', type: 'table', label: 'Attendance', prefill: 'attendance', addLabel: 'Add cleaner', columns: [
             { id: 'name', label: 'Cleaner name' }, { id: 'area', label: 'Role or area' }, { id: 'rostered', label: 'Rostered', type: 'time' },
             { id: 'in', label: 'Clock in', type: 'time' }, { id: 'break', label: 'Break (min)', type: 'number' }, { id: 'out', label: 'Clock out', type: 'time' },
-            { id: 'hours', label: 'Hours', computed: 'hours' }] },
+            { id: 'hours', label: 'Hours', computed: 'hours' }, { id: 'initial', label: 'Initial' }] },
           { id: 'attendanceExceptions', type: 'table', label: 'Attendance exceptions', rows: 0, addLabel: 'Add exception', columns: [
             { id: 'name', label: 'Name' }, { id: 'exception', label: 'Exception', type: 'select', options: ['Late', 'Absent', 'Left early'] },
             { id: 'action', label: 'Action taken' }, { id: 'replacement', label: 'Replacement or approval' }] },
@@ -204,6 +203,9 @@
         { title: 'Before and After Photo Record', note: 'Clear photos from the same angle, with a short caption.', fields: [
           { id: 'beforeAfter', type: 'pairs', left: 'Location and issue', right: 'Action and result' },
           { id: 'extraPhotos', type: 'photos', kind: 'extra', label: 'Additional photos' },
+          { id: 'photoRefs', type: 'table', label: 'Additional photo references', rows: 0, addLabel: 'Add photo reference', columns: [
+            { id: 'number', label: 'Photo number' }, { id: 'time', label: 'Time', type: 'time' }, { id: 'location', label: 'Location' },
+            { id: 'description', label: 'Description' }, { id: 'related', label: 'Related incident or task' }] },
         ] },
         { title: 'Handover and Outstanding Actions', note: 'List only unresolved matters; specify who will handle each item.', fields: [
           { id: 'handover', type: 'table', label: 'Actions', rows: 0, addLabel: 'Add handover item', columns: [
@@ -214,9 +216,10 @@
         { title: 'Notes for the Next Shift', fields: [
           { id: 'nextShift', type: 'textarea', label: 'Access changes, priority areas, client expectations, staffing notes, deliveries', default: 'None' },
         ] },
-        { title: 'Supervisor Declaration and Sign Off', fields: [
+        { title: 'Supervisor Declaration and Sign Off', note: 'Quick completion rule: if it was not completed, explain why, record the immediate control, assign an owner, and set a due time. Manager Review is added when management reviews this report in the app.', fields: [
           { id: 'declaration', type: 'declaration', text: 'I confirm this report is accurate to the best of my knowledge, urgent matters were escalated, and the next shift or manager received the handover where required.', required: true },
-          { id: 'position', type: 'text', label: 'Position', default: 'Team Leader' },
+          { id: 'completedBy', type: 'text', label: 'Completed by', default: 'me', readonly: true },
+          { id: 'position', type: 'text', label: 'Position', default: 'Site Supervisor' },
           { id: 'handoverTo', type: 'text', label: 'Handover received by (full name)' },
           { id: 'signature', type: 'signature', label: 'Signature', required: true },
         ] },
@@ -231,7 +234,7 @@
     service: {
       title: 'Cleaning Service Report',
       icon: '★',
-      roles: ['teamleader', 'cleaner'],
+      roles: ['supervisor', 'teamleader', 'cleaner'],
       intro: 'Client-facing service evidence: brief comments and clear before-and-after photos.',
       sections: [
         { title: 'Service Details', fields: [
@@ -257,16 +260,130 @@
           { id: 'concerns', type: 'table', label: 'Concerns', rows: 0, addLabel: 'Add concern', columns: [
             { id: 'issue', label: 'Issue or concern' }, { id: 'action', label: 'Action taken' }, { id: 'owner', label: 'Owner / next step' }] },
         ] },
-        { title: 'Service Confirmation', fields: [
-          { id: 'reviewedBy', type: 'text', label: 'Reviewed by' },
+        { title: 'Service Confirmation', note: 'Reviewed by and Date sent are added when a supervisor or manager reviews the report and sends it to the client.', fields: [
+          { id: 'preparedBy', type: 'text', label: 'Prepared by', default: 'me', readonly: true },
         ] },
       ],
       makeDoc: () => true,
+      clientFacing: true,
       summary: (v) => `${v.service}${v.area ? ' · ' + v.area : ''} · ${v.outcome}. ${v.result}`,
       issues: (v) => rowsFilled(v.concerns).length + (v.outcome === 'Service completed as agreed' ? 0 : 1),
       urgent: (v) => v.outcome === 'Issue reported',
     },
+
+    // Mr_B_Shift_Report.docx — the client-facing daily report, prepared from the
+    // Team Leader's inspection and the supervisor's shift report.
+    client: {
+      title: 'Daily Shift Report (client)',
+      icon: '✉',
+      roles: ['supervisor'],
+      intro: 'Client-facing summary, prepared from the daily inspection and scheduled-task checklists. Do not copy the full checklist: if a task was missed or an issue found, record the reason, action taken, responsible person and follow-up date.',
+      autofill: true,
+      sections: [
+        { title: 'Report Details', fields: [
+          { id: 'site', type: 'text', label: 'Client / Site', list: 'sitesAndClients', required: true },
+          { id: 'date', type: 'date', label: 'Report date', default: 'today', required: true },
+          { id: 'period', type: 'text', label: 'Shift / period', hint: 'Start – Finish' },
+          { id: 'supervisor', type: 'text', label: 'Supervisor', default: 'me' },
+          { id: 'preparedBy', type: 'text', label: 'Prepared by', default: 'me', readonly: true },
+        ] },
+        { title: 'Shift Status Summary', note: 'Select one overall result and record the main message.', fields: [
+          { id: 'work', type: 'radio', label: 'Work', options: ['All scheduled tasks completed', 'Partially completed', 'Not completed'], required: true },
+          { id: 'siteStatus', type: 'radio', label: 'Site', options: ['No issues', 'Issue / damage reported', 'Client action required'], required: true },
+          { id: 'overall', type: 'radio', label: 'Overall result', options: ['Satisfactory', 'Needs attention'], required: true },
+          { id: 'keySummary', type: 'textarea', label: 'Key summary / client-facing note', hint: '1–2 sentences: outcome, major concern or handover.', required: true },
+        ] },
+        { title: 'Scheduled Work Status', note: 'Summarise checklist outcomes; only explain incomplete or missed tasks.', fields: [
+          { id: 'scheduled', type: 'table', label: 'Scheduled work', fixedRows: true, prefillRows: [{ frequency: 'Daily' }, { frequency: 'Weekly' }, { frequency: 'Monthly' }], columns: [
+            { id: 'frequency', label: 'Task frequency', readonly: true }, { id: 'status', label: 'Status', type: 'select', options: ['Done', 'Partial', 'Missed', 'Not due'] },
+            { id: 'details', label: 'Details / missed work' }] },
+        ] },
+        { title: 'Quality & Site Condition', fields: [
+          { id: 'condition', type: 'radio', label: 'Condition', options: ['Acceptable / satisfactory', 'Re-clean required', 'Pending verification'], required: true },
+          { id: 'quality', type: 'table', label: 'Observations', rows: 0, addLabel: 'Add observation', columns: [
+            { id: 'area', label: 'Area / observation' }, { id: 'outcome', label: 'Outcome / action' }] },
+        ] },
+        { title: 'Exceptions / Incomplete Tasks', note: 'Complete only if an exception was identified in the checklist.', fields: [
+          { id: 'exceptions', type: 'table', label: 'Exceptions', rows: 0, addLabel: 'Add exception', columns: [
+            { id: 'area', label: 'Area / task' }, { id: 'issue', label: 'Issue or reason' }, { id: 'action', label: 'Immediate action' }, { id: 'followUp', label: 'Follow-up (owner + due date)' }] },
+        ] },
+        { title: 'Damage, Safety & Equipment Concerns', fields: [
+          { id: 'damage', type: 'table', label: 'Concerns', rows: 0, addLabel: 'Add concern', columns: [
+            { id: 'location', label: 'Location / item' }, { id: 'concern', label: 'Concern / condition' }, { id: 'action', label: 'Action / escalation' }, { id: 'evidence', label: 'Evidence' }] },
+          { id: 'damageChecks', type: 'checks', label: 'Confirm', options: ['No damage or hazards reported', 'Issue photos attached'] },
+        ] },
+        { title: 'Supplies / Consumables', note: 'Include only low, out-of-stock or faulty items; full stock counts remain in the stock form.', fields: [
+          { id: 'supplies', type: 'table', label: 'Supplies', rows: 0, addLabel: 'Add item', columns: [
+            { id: 'item', label: 'Item', type: 'stockItem' }, { id: 'concern', label: 'Concern', type: 'select', options: ['Low', 'Out', 'Faulty'] }, { id: 'action', label: 'Requested action' }] },
+        ] },
+        { title: 'Client Requests / Feedback', fields: [
+          { id: 'requests', type: 'table', label: 'Requests', rows: 0, addLabel: 'Add request', columns: [
+            { id: 'request', label: 'Request / concern' }, { id: 'response', label: 'Response / commitment' }, { id: 'owner', label: 'Owner / due' }] },
+        ] },
+        { title: 'Outstanding Actions & Handover', note: 'List only unresolved matters; specify who will handle each item.', fields: [
+          { id: 'outstanding', type: 'table', label: 'Actions', rows: 0, addLabel: 'Add action', columns: [
+            { id: 'priority', label: 'Priority', type: 'select', options: ['High', 'Med', 'Low'] }, { id: 'item', label: 'Outstanding item' },
+            { id: 'next', label: 'Next action' }, { id: 'owner', label: 'Owner / due' }, { id: 'status', label: 'Status', type: 'select', options: ['Open', 'Done'] }] },
+        ] },
+        { title: 'Notes for Next Shift / Client', fields: [
+          { id: 'notes', type: 'textarea', label: 'Additional instructions or updates', hint: 'Access changes, priority areas, scheduled work or client expectations. Write None if not applicable.', default: 'None', required: true },
+        ] },
+        { title: 'Issue Photo Reference (Optional)', note: 'Attach only relevant photos of damage, incomplete work or concerns.', fields: [
+          { id: 'issuePhotos', type: 'photos', kind: 'issue', label: 'Issue photos' },
+        ] },
+      ],
+      makeDoc: () => true,
+      clientFacing: true,
+      summary: (v) => `${v.overall} · ${v.work} · ${v.siteStatus}. ${v.keySummary}`,
+      issues: (v) => rowsFilled(v.exceptions).length + rowsFilled(v.damage).length + rowsFilled(v.outstanding).filter((x) => x.status !== 'Done').length,
+      urgent: (v) => v.siteStatus === 'Client action required' && v.overall === 'Needs attention',
+    },
   };
+
+  // "Fill in from today's checks": builds the client report from the Team Leader's closing
+  // inspection, the Site Supervisor's shift report and the stock levels for the same site and day.
+  function autofillClient(ctx, site, date) {
+    const reps = ctx.reports().filter((r) => r.site === site && r.date === date).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+    const insp = (reps.find((r) => r.type === 'inspection' && r.title === 'Closing Inspection') || {}).data;
+    const sh = (reps.find((r) => r.type === 'shift') || {}).data;
+    const out = {}, used = [];
+    if (insp) used.push('closing inspection');
+    if (sh) used.push('supervisor shift report');
+    const notDone = insp ? (insp.closing || []).filter((x) => /^Not completed/.test(x.value)) : [];
+    const shTasks = sh ? rowsFilled(sh.tasks).filter((t) => t.status && t.status !== 'Done') : [];
+    if (sh) {
+      out.period = [sh.start, sh.finish].filter(Boolean).join(' – ');
+      out.work = { 'All scheduled work completed': 'All scheduled tasks completed', 'Partly completed': 'Partially completed', 'Unable to complete': 'Not completed' }[sh.work];
+      out.siteStatus = { 'No incident or hazard': 'No issues', 'Incident or hazard reported': 'Issue / damage reported', 'Client follow up required': 'Client action required' }[sh.siteStatus];
+      out.overall = sh.overall === 'Needs attention' ? 'Needs attention' : 'Satisfactory';
+      out.keySummary = sh.keySummary || '';
+      out.notes = sh.nextShift || 'None';
+    } else if (insp) {
+      out.work = notDone.length ? 'Partially completed' : 'All scheduled tasks completed';
+      out.siteStatus = /^Yes/.test(insp.urgent || '') ? 'Issue / damage reported' : 'No issues';
+      out.overall = /^Ready \/ satisfactory/.test(insp.finalCondition || '') ? 'Satisfactory' : 'Needs attention';
+    }
+    if (insp || sh) {
+      const missed = notDone.map((x) => x.item.split(' — ')[0] + (x.note ? ': ' + x.note : '')).concat(shTasks.map((t) => `${t.area} (${t.status})${t.notes ? ': ' + t.notes : ''}`));
+      out.scheduled = [{ frequency: 'Daily', status: missed.length ? 'Partial' : 'Done', details: missed.join('; ') }, { frequency: 'Weekly' }, { frequency: 'Monthly' }];
+    }
+    const passedAll = sh && (sh.quality || []).length === 6;
+    if (insp && /^Not ready/.test(insp.finalCondition || '')) out.condition = 'Re-clean required';
+    else if (passedAll || (insp && /^Ready/.test(insp.finalCondition || ''))) out.condition = 'Acceptable / satisfactory';
+    else if (sh) out.condition = 'Pending verification';
+    out.exceptions = notDone.map((x) => ({ area: x.item.split(' — ')[0], issue: x.note || x.item.split(' — ')[1] || '', action: '', followUp: '' }))
+      .concat(shTasks.map((t) => ({ area: `${t.area} – ${t.task}`, issue: t.notes || t.status, action: '', followUp: t.cleaner || '' })));
+    if (insp && !isNone(insp.notCompleted) && !out.exceptions.length) out.exceptions.push({ area: 'Closing inspection', issue: insp.notCompleted, action: '', followUp: '' });
+    out.damage = sh ? rowsFilled(sh.incidents).filter((i) => i.type !== 'Injury').map((i) => ({ location: i.location, concern: `${i.type}: ${i.what}`, action: [i.action, i.notified].filter(Boolean).join(' · '), evidence: (sh.incidentChecks || []).includes('Photos attached') ? 'Photos attached' : 'N/A' })) : [];
+    const lowStock = ctx.inventory().filter((i) => i.site === site && Number(i.qty) <= Number(i.minQty));
+    out.supplies = (sh ? rowsFilled(sh.chemicals).filter((c) => c.condition && c.condition !== 'OK').map((c) => ({ item: c.item, concern: c.condition, action: c.action })) : [])
+      .concat(lowStock.map((i) => ({ item: i.item, concern: Number(i.qty) === 0 ? 'Out' : 'Low', action: 'Restock' })))
+      .filter((x, i, a) => a.findIndex((y) => y.item === x.item) === i);
+    out.requests = (sh ? rowsFilled(sh.requests).map((r) => ({ request: r.request, response: r.response, owner: r.owner })) : [])
+      .concat(insp && !isNone(insp.clientRequests) ? [{ request: insp.clientRequests, response: '', owner: '' }] : []);
+    out.outstanding = sh ? rowsFilled(sh.handover).filter((h) => h.status !== 'Done').map((h) => ({ priority: h.priority, item: h.item, next: h.next, owner: [h.assigned, h.due].filter(Boolean).join(' · '), status: 'Open' })) : [];
+    return { values: out, used };
+  }
 
   /* ---------------------------------------------------------------- engine */
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -284,6 +401,7 @@
     const st = { def, type, ctx, reportId: 'R-' + new Date().toLocaleDateString('en-CA').replace(/-/g, '').slice(2) + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(), photos: {}, pairs: {}, pads: {} };
     const body = `<form class="form report-form" novalidate>
       <p class="muted">${esc(def.intro)}</p>
+      ${def.autofill ? '<div class="autofill-bar"><button type="button" class="btn" data-autofill="1">⤓ Fill in from today\'s site checks</button><small>Uses the closing inspection, supervisor shift report and stock levels for the site and date below. Check everything before you submit.</small></div>' : ''}
       ${def.sections.map((s, i) => `<section class="fsec" data-sec="${i}" ${s.showIf ? `data-show-field="${s.showIf.field}" data-show-is="${esc(s.showIf.is)}"` : ''}>
         <h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}
         ${s.fields.map((f) => fieldHtml(f, st)).join('')}</section>`).join('')}
@@ -353,7 +471,7 @@
         const rows = f.prefill === 'attendance' ? st.ctx.attendance() : (f.prefillRows || Array.from({ length: f.rows == null ? 1 : f.rows }, () => ({})));
         return `<div class="ftable" data-field="${f.id}"><div class="table-wrap"><table><thead><tr>${f.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
           <tbody>${rows.map((r) => rowHtml(f, r, st)).join('')}</tbody></table></div>
-          <button type="button" class="btn sm ghost" data-addrow="${f.id}">+ ${esc(f.addLabel || 'Add row')}</button></div>`;
+          ${f.fixedRows ? '' : `<button type="button" class="btn sm ghost" data-addrow="${f.id}">+ ${esc(f.addLabel || 'Add row')}</button>`}</div>`;
       }
       case 'photos':
         return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>${hint}
@@ -377,8 +495,8 @@
       if (c.type === 'select') return `<td><select data-col="${c.id}"><option value=""></option>${c.options.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`;
       if (c.type === 'staff') return `<td><input data-col="${c.id}" list="dl_staff" value="${esc(v)}"><datalist id="dl_staff">${st.ctx.staffNames().map((n) => `<option>${esc(n)}</option>`).join('')}</datalist></td>`;
       if (c.type === 'stockItem') return `<td><input data-col="${c.id}" list="dl_stock" value="${esc(v)}"><datalist id="dl_stock">${STOCK_ITEMS.map((n) => `<option>${esc(n.item)}</option>`).join('')}</datalist></td>`;
-      return `<td><input data-col="${c.id}" type="${c.type || 'text'}" value="${esc(v)}" ${c.type === 'number' ? 'min="0"' : ''}></td>`;
-    }).join('')}<td><button type="button" class="icon-btn" data-delrow aria-label="Remove row">✕</button></td></tr>`;
+      return `<td><input data-col="${c.id}" type="${c.type || 'text'}" value="${esc(v)}" ${c.type === 'number' ? 'min="0"' : ''} ${c.readonly ? 'readonly class="ro"' : ''}></td>`;
+    }).join('')}<td>${f.fixedRows ? '' : '<button type="button" class="icon-btn" data-delrow aria-label="Remove row">✕</button>'}</td></tr>`;
   }
 
   function computeRow(tr) {
@@ -456,6 +574,26 @@
       st.photos[fid].splice(Number(i), 1); renderThumbs(st, fid);
     } else if (t.dataset.clearsig) {
       st.pads[t.dataset.clearsig].clear();
+    } else if (t.dataset.autofill) {
+      const site = siteOf(st), date = (st.form.querySelector('[name=f_date]') || {}).value;
+      if (!site) { st.ctx.toast('Enter the client / site first.', true); return; }
+      const { values, used } = autofillClient(st.ctx, site, date);
+      if (!used.length) { st.ctx.toast(`No closing inspection or shift report for ${site} on that date yet.`, true); return; }
+      Object.entries(values).forEach(([id, val]) => setValue(st, findField(st.def, id), val));
+      st.ctx.toast(`Filled in from the ${used.join(' and ')}. Check it before submitting.`);
+    }
+  }
+
+  function setValue(st, f, val) {
+    if (!f || val === undefined || val === null) return;
+    const F = st.form, n = 'f_' + f.id;
+    if (f.type === 'radio') { const r = F.querySelector(`[name="${n}"][value="${CSS.escape(val)}"]`); if (r) r.checked = true; }
+    else if (f.type === 'table') {
+      if (!Array.isArray(val) || (!val.length && !f.fixedRows)) return;
+      const tb = F.querySelector(`[data-field="${f.id}"] tbody`);
+      tb.innerHTML = val.map((r) => rowHtml(f, r, st)).join('');
+    } else if (['text', 'textarea', 'date', 'time', 'number', 'select'].includes(f.type)) {
+      const el = F.querySelector(`[name="${n}"]`); if (el && !el.readOnly && val !== '') el.value = val;
     }
   }
 
