@@ -52,7 +52,7 @@ const SHEETS = {
                'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo', 'PdfUrl'],
   Signoffs:   ['SignoffId', 'JobId', 'SignerName', 'SignerRole', 'StaffEmail', 'StaffName', 'Timestamp', 'Lat', 'Lng',
                'Accuracy', 'Address', 'Comments', 'Rating', 'Sha256', 'SignatureUrl', 'ReportDocUrl', 'Device'],
-  Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated'],
+  Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated', 'Flagged', 'FlaggedBy', 'FlaggedAt'],
   StockMoves: ['MoveId', 'ItemId', 'Site', 'Item', 'Change', 'Reason', 'JobId', 'Email', 'Name', 'Timestamp'],
   Settings:   ['Key', 'Value', 'UpdatedBy', 'UpdatedAt'],
   Sales:      ['SaleId', 'Date', 'ClientName', 'JobId', 'Description', 'Amount', 'Method', 'Status', 'Email', 'Name', 'Created'],
@@ -127,7 +127,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '7';
+const SCHEMA_VERSION = '8';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -180,6 +180,7 @@ const ACTIONS = {
   signoff: signoff_,
   saveItem: saveItem_,
   moveStock: moveStock_,
+  flagStock: flagStock_,
   saveSale: saveSale_,
   saveStaff: saveStaff_,
   submitReport: submitReport_,
@@ -433,9 +434,25 @@ function moveStock_(u, d) {
     const item = find_('Inventory', 'itemId', d.itemId);
     if (!item) throw new Error('Item not found.');
     const qty = num_(item.qty) + change;
-    const saved = update_('Inventory', 'itemId', d.itemId, { qty: qty, updated: new Date() });
+    const patch = { qty: qty, updated: new Date() };
+    if (change > 0) { patch.flagged = false; patch.flaggedBy = ''; patch.flaggedAt = ''; } // restocking clears a low flag
+    const saved = update_('Inventory', 'itemId', d.itemId, patch);
     const move = append_('StockMoves', { moveId: uid_('M'), itemId: d.itemId, site: item.site || '', item: item.item, change: change,
       reason: d.reason || (change > 0 ? 'Restock' : 'Used on job'), jobId: d.jobId || '', email: u.email, name: u.name, timestamp: new Date() });
+    return { item: cleanRow_(saved), move: cleanRow_(move) };
+  });
+}
+
+// Anyone who works with stock can flag an item as running low (or clear the flag). Logged in StockMoves.
+function flagStock_(u, d) {
+  need_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor');
+  return withLock_(function () {
+    const item = find_('Inventory', 'itemId', d.itemId);
+    if (!item) throw new Error('Item not found.');
+    const on = !!d.on;
+    const saved = update_('Inventory', 'itemId', d.itemId, on ? { flagged: true, flaggedBy: u.name, flaggedAt: new Date() } : { flagged: false, flaggedBy: '', flaggedAt: '' });
+    const move = append_('StockMoves', { moveId: uid_('M'), itemId: d.itemId, site: item.site || '', item: item.item, change: 0,
+      reason: on ? 'Flagged low' : 'Flag cleared', jobId: '', email: u.email, name: u.name, timestamp: new Date() });
     return { item: cleanRow_(saved), move: cleanRow_(move) };
   });
 }

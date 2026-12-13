@@ -23,6 +23,8 @@
   const me = () => S.data.user;
   const isTop = () => me().roles.includes('superadmin') || me().roles.includes('executive'); // sees and approves everything
   const has = (...r) => isTop() || r.some((x) => me().roles.includes(x));
+  // A cleaner with no lead role: no clock-in and no customer sign-off.
+  const cleanerOnly = () => !has('teamleader', 'supervisor', 'admin');
   const isSuper = () => me().roles.includes('superadmin'); // also manages the team and previews other roles
   // Roles as the Mr. B folder names them.
   const ROLE_INFO = {
@@ -31,7 +33,7 @@
     admin: { label: 'Admin', desc: 'Schedules and assigns jobs, manages clients, records sales and payments, sees photos, sign-offs and all site reports.' },
     supervisor: { label: 'Site Supervisor', desc: 'Completes the Cleaning Supervisor Shift Report and Handover and the Daily Shift Report & Handover (client), reviews Team Leader checks and client service reports, and sends client reports once reviewed. Sees attendance, stock and every site report.' },
     teamleader: { label: 'Team Leader', desc: 'Completes the Daily Site Inspection (opening check and closing inspection) and the Stock Count, and can write a Cleaning Service Report.' },
-    cleaner: { label: 'Cleaner', desc: 'Sees their own jobs, clocks in and out, takes photos, collects customer sign-off, logs supplies used and can write a Cleaning Service Report.' },
+    cleaner: { label: 'Cleaner', desc: 'Sees their own jobs, takes photos, logs supplies used, flags low stock and can write a Cleaning Service Report.' },
     restocker: { label: 'Restocker', desc: 'Manages supplies, restocks, the shopping list and stock counts.' },
   };
   const roleLabel = (r) => (ROLE_INFO[r] || { label: r }).label;
@@ -544,11 +546,11 @@
       return `
         <div class="page-head"><h1 class="page-title">My jobs</h1>
           ${Forms.DEFS.service.roles.some((r) => has(r)) ? '<button class="btn ghost" data-act="open-form" data-form="service">Cleaning service report</button>' : ''}</div>
-        <section class="card clock-card ${clock ? 'in' : ''}">
+        ${cleanerOnly() ? '' : `<section class="card clock-card ${clock ? 'in' : ''}">
           <div><h2>${clock ? 'You are clocked in' : 'You are clocked out'}</h2>
           <p class="muted">${clock ? 'Since ' + esc(niceTime(clock.timestamp)) + (clock.jobId ? ' · ' + esc(jobLabel(clock.jobId)) : '') : 'Clock in when you arrive at a job. Your location is saved with it.'}</p></div>
           ${clock ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(clock.jobId || '')}">Clock out</button>` : ''}
-        </section>
+        </section>`}
         <section class="card"><h2>Today</h2>${jobList(now, false, true)}</section>
         <section class="card"><h2>Coming up</h2>${jobList(next, false, true)}</section>
         ${past.length ? `<section class="card"><h2>Recent</h2>${jobList(past, false, true)}</section>` : ''}`;
@@ -577,9 +579,9 @@
             ${j.notes ? `<dt>Notes</dt><dd>${esc(j.notes)}</dd>` : ''}</dl></section>
           ${canWork ? `<section class="card"><h2>On site</h2>
             <div class="actions">
-              ${assigned ? (hereIn ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(j.jobId)}">Clock out</button>` : `<button class="btn" data-act="clock" data-type="in" data-job="${esc(j.jobId)}" ${clock ? 'disabled title="Clock out of your other job first"' : ''}>Clock in here</button>`) : ''}
+              ${assigned && !cleanerOnly() ? (hereIn ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(j.jobId)}">Clock out</button>` : `<button class="btn" data-act="clock" data-type="in" data-job="${esc(j.jobId)}" ${clock ? 'disabled title="Clock out of your other job first"' : ''}>Clock in here</button>`) : ''}
               <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">Take photo</button>
-              ${j.status !== 'Completed' ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
+              ${j.status !== 'Completed' && !cleanerOnly() ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
             </div>
             <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('admin')).map((s) => `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
             ${S.data.inventory.length ? `<button class="link-btn" data-act="use-stock" data-job="${esc(j.jobId)}">Log supplies used on this job</button>` : ''}
@@ -594,20 +596,29 @@
       const sites = [...new Set(cfg.SITES.concat(S.data.inventory.map((i) => i.site).filter(Boolean)))];
       if (!S.stockSite || !sites.includes(S.stockSite)) S.stockSite = sites[0];
       const inv = S.data.inventory.filter((i) => (i.site || sites[0]) === S.stockSite).sort((a, b) => (Number(a.qty) <= Number(a.minQty) ? 0 : 1) - (Number(b.qty) <= Number(b.minQty) ? 0 : 1) || a.item.localeCompare(b.item));
-      const low = inv.filter((i) => Number(i.qty) <= Number(i.minQty));
+      const isLow = (i) => Number(i.qty) <= Number(i.minQty);
+      const low = inv.filter((i) => isLow(i) || i.flagged);
+      const canFlag = has('restocker', 'cleaner', 'teamleader', 'supervisor');
+      const flagBtn = (i) => canFlag ? `<button class="btn sm ghost flag-btn ${i.flagged ? 'on' : ''}" data-act="flag" data-id="${esc(i.itemId)}" title="${i.flagged ? 'Clear the low-stock flag' : 'Flag as running low'}">${i.flagged ? '⚑ Flagged' : '⚑ Flag low'}</button>` : '';
+      const siteMoves = (S.data.moves || []).filter((m) => (m.site || (S.data.inventory.find((x) => x.itemId === m.itemId) || {}).site || S.stockSite) === S.stockSite);
+      const moveLine = (m) => {
+        const n = Number(m.change);
+        const what = !n ? (m.reason || 'Flag') : n > 0 ? `<span class="pos">+${esc(n)}</span> added` : `<span class="neg">${esc(n)}</span> used`;
+        return `<li><div><strong>${esc(m.item)}</strong><small>${what} by <b>${esc(m.name)}</b> · ${esc(niceTime(m.timestamp))}${n && m.reason && !/^(Restock|Used|Used on job)$/.test(m.reason) ? ' · ' + esc(m.reason) : ''}${m.jobId ? ' · ' + esc(jobLabel(m.jobId)) : ''}</small></div></li>`;
+      };
       return `
         <div class="page-head"><h1 class="page-title">Stock</h1><div class="row">
           ${has('teamleader', 'restocker', 'supervisor') ? '<button class="btn ghost" data-act="open-form" data-form="stock">Stock count</button>' : ''}
           ${has('restocker') ? '<button class="btn" data-act="edit-item">+ New item</button>' : ''}</div></div>
         <div class="row site-tabs">${sites.map((s) => `<button class="chip ${s === S.stockSite ? 'on' : ''}" data-act="stock-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-        <div class="kpis">${kpi('Items', inv.length, 'tracked at ' + S.stockSite)}${kpi('Low stock', low.length, low.length ? 'need reordering' : 'all good', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? 'by ' + r.name : 'no count yet'; })())}</div>
-        ${low.length ? `<section class="card warn-card"><h2>Shopping list</h2><ul class="list">${low.map((i) => `<li><div><strong>${esc(i.item)}</strong><small>have ${esc(i.qty)} ${esc(i.unit)}, need at least ${esc(i.minQty)}${i.supplier ? ' · ' + esc(i.supplier) : ''}</small></div>${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button>` : ''}</li>`).join('')}</ul></section>` : ''}
-        <section class="card"><h2>All supplies</h2><div class="table-wrap"><table><thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th><th class="num">Min</th><th>Where</th><th></th></tr></thead><tbody>
-          ${inv.map((i) => `<tr class="${Number(i.qty) <= Number(i.minQty) ? 'low' : ''}"><td><strong>${esc(i.item)}</strong>${i.supplier ? `<small class="muted block">${esc(i.supplier)}</small>` : ''}</td><td>${esc(i.category)}</td>
-            <td class="num">${esc(i.qty)} ${esc(i.unit)}</td><td class="num">${esc(i.minQty)}</td><td>${esc(i.location)}</td>
-            <td class="row-actions"><button class="btn sm ghost" data-act="use" data-id="${esc(i.itemId)}" aria-label="Use one ${esc(i.item)}">−1</button>${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button><button class="btn sm ghost" data-act="edit-item" data-id="${esc(i.itemId)}">Edit</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No items yet.</td></tr>'}
+        <div class="kpis">${kpi('Items', inv.length, '')}${kpi('Low', low.length, '', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? r.name : ''; })())}</div>
+        ${low.length ? `<section class="card warn-card"><h2>Restock</h2><ul class="list">${low.map((i) => `<li><div class="grow"><strong>${esc(i.item)}</strong>${levelBar(i)}${i.flagged ? `<small class="flag-note">⚑ ${esc(i.flaggedBy || 'Flagged')}${i.flaggedAt ? ' · ' + esc(niceTime(i.flaggedAt)) : ''}</small>` : ''}</div><div class="row-actions">${flagBtn(i)}${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button>` : ''}</div></li>`).join('')}</ul></section>` : ''}
+        <section class="card"><h2>All supplies</h2><div class="table-wrap"><table><thead><tr><th>Item</th><th>Category</th><th>Level</th><th></th></tr></thead><tbody>
+          ${inv.map((i) => `<tr class="${isLow(i) || i.flagged ? 'low' : ''}"><td><strong>${esc(i.item)}</strong>${i.supplier ? `<small class="muted block">${esc(i.supplier)}</small>` : ''}</td><td>${esc(i.category)}</td>
+            <td class="lvl-cell">${levelBar(i)}</td>
+            <td class="row-actions"><button class="btn sm ghost" data-act="use" data-id="${esc(i.itemId)}" aria-label="Use one ${esc(i.item)}">−1</button>${flagBtn(i)}${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button><button class="btn sm ghost" data-act="edit-item" data-id="${esc(i.itemId)}">Edit</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No items yet.</td></tr>'}
         </tbody></table></div></section>
-        <section class="card"><h2>Recent stock moves</h2>${S.data.moves.length ? `<ul class="list">${S.data.moves.slice(-12).reverse().map((m) => `<li><div><strong>${esc(m.item)} <span class="${m.change > 0 ? 'pos' : 'neg'}">${m.change > 0 ? '+' : ''}${esc(m.change)}</span></strong><small>${esc(m.reason)}${m.jobId ? ' · ' + esc(jobLabel(m.jobId)) : ''} · ${esc(m.name)} · ${esc(niceTime(m.timestamp))}</small></div></li>`).join('')}</ul>` : '<p class="empty">No restocks or usage logged yet.</p>'}</section>`;
+        <section class="card"><h2>History</h2>${siteMoves.length ? `<ul class="list">${siteMoves.slice(S.allMoves ? 0 : -15).reverse().map(moveLine).join('')}</ul>${siteMoves.length > 15 ? `<button class="link-btn" data-act="all-moves">${S.allMoves ? 'Show less' : 'Show all ' + siteMoves.length}</button>` : ''}` : '<p class="empty">Nothing added or used yet.</p>'}</section>`;
     },
 
     sales() {
@@ -1080,6 +1091,8 @@
       signoff: () => signoffFlow(b.dataset.job),
       'edit-item': () => itemForm(S.data.inventory.find((i) => i.itemId === id)),
       restock: () => moveForm(S.data.inventory.find((i) => i.itemId === id), 1),
+      flag: () => run('Saving…', async () => { const it = S.data.inventory.find((i) => i.itemId === id); const r = await API.call('flagStock', { itemId: id, on: !it.flagged }); applyMove(r); render(); toast(r.item.flagged ? 'Flagged as running low' : 'Flag cleared'); }),
+      'all-moves': () => { S.allMoves = !S.allMoves; render(); },
       use: () => run('Saving…', async () => { const r = await API.call('moveStock', { itemId: id, change: -1, reason: 'Used' }); applyMove(r); render(); }),
       'use-stock': () => moveForm(null, -1, b.dataset.job),
       'edit-sale': () => saleForm(S.data.sales.find((s) => s.saleId === id), b.dataset.job),
@@ -1114,6 +1127,13 @@
     render();
   });
 
+  // Stock level bar: the line marks the minimum, where an item counts as low.
+  function levelBar(i) {
+    const q = Math.max(0, Number(i.qty) || 0), min = Number(i.minQty) || 0;
+    const top = Math.max(min * 2, q, 1);
+    const st = q <= min ? 'low' : q <= min * 1.5 ? 'mid' : 'ok';
+    return `<div class="lvl ${st}" title="${esc(q)} ${esc(i.unit)}, low at ${esc(min)}"><div class="lvl-track"><i style="width:${Math.round(q / top * 100)}%"></i>${min ? `<b style="left:${Math.round(min / top * 100)}%"></b>` : ''}</div><span>${esc(q)} ${esc(i.unit)} · min ${esc(min)}</span></div>`;
+  }
   function applyMove(r) {
     const i = S.data.inventory.findIndex((x) => x.itemId === r.item.itemId);
     if (i >= 0) S.data.inventory[i] = Object.assign(S.data.inventory[i], r.item);

@@ -682,3 +682,17 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
 /* Drafts */
 .draft-bar { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; justify-content: space-between; padding: .6rem .8rem; border-radius: 10px; background: #eef5fc; color: #1d4f7a; font-size: .85rem; }
 .launch .draft-tag { color: #b45309; font-weight: 600; }
+
+/* Stock level bars: the dark tick marks the minimum (low) line */
+.lvl { display: grid; gap: .2rem; min-width: 130px; }
+.lvl-track { position: relative; height: 8px; border-radius: 99px; background: #eceef1; }
+.lvl-track i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: #16a34a; }
+.lvl.mid .lvl-track i { background: #f59e0b; }
+.lvl.low .lvl-track i { background: #dc2626; }
+.lvl-track b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #111827; border-radius: 1px; }
+.lvl span { font-size: .75rem; color: #52525b; white-space: nowrap; }
+.lvl.low span { color: #b91c1c; font-weight: 600; }
+.warn-card .list li .grow { flex: 1; display: grid; gap: .25rem; min-width: 0; }
+.warn-card .lvl { max-width: 260px; }
+.flag-btn.on { color: #b45309; border-color: #f59e0b; background: #fff7ed; }
+.flag-note { color: #b45309; }

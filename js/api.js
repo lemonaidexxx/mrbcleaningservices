@@ -269,6 +269,13 @@
         save();
         return { report: r, feedback: feedback && Object.assign({}, feedback, { token: undefined }) };
       },
+      flagStock(d) {
+        need('restocker', 'cleaner', 'teamleader', 'supervisor');
+        const it = db.inventory.find((x) => x.itemId === d.itemId);
+        Object.assign(it, d.on ? { flagged: true, flaggedBy: user.name, flaggedAt: iso(new Date()) } : { flagged: false, flaggedBy: '', flaggedAt: '' });
+        const m = { moveId: uid('M'), itemId: it.itemId, site: it.site, item: it.item, change: 0, reason: d.on ? 'Flagged low' : 'Flag cleared', jobId: '', email: user.email, name: user.name, timestamp: iso(new Date()) };
+        db.moves.push(m); save(); return { item: it, move: m };
+      },
       moveStock(d) {
         need('restocker', 'cleaner', 'teamleader', 'supervisor');
         const change = Number(d.change);
@@ -276,7 +283,8 @@
         if (change > 0 && !has('restocker')) throw new Error('Only restockers can add stock.');
         const it = db.inventory.find((x) => x.itemId === d.itemId);
         it.qty = Number(it.qty) + change;
-        const m = { moveId: uid('M'), itemId: it.itemId, item: it.item, change, reason: d.reason || (change > 0 ? 'Restock' : 'Used on job'), jobId: d.jobId || '', email: user.email, name: user.name, timestamp: iso(new Date()) };
+        if (change > 0) Object.assign(it, { flagged: false, flaggedBy: '', flaggedAt: '' }); // restocking clears a low flag
+        const m = { moveId: uid('M'), itemId: it.itemId, site: it.site, item: it.item, change, reason: d.reason || (change > 0 ? 'Restock' : 'Used on job'), jobId: d.jobId || '', email: user.email, name: user.name, timestamp: iso(new Date()) };
         db.moves.push(m); save(); return { item: it, move: m };
       },
       saveSale({ sale }) {
