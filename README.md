@@ -37,6 +37,8 @@ Everything is stored in the owner's Google account:
 
 **Camera only.** Every geotagged photo is taken with the live camera inside the app; there is no option to upload a file, so each photo is taken at that moment on that device. If the camera or location is blocked, the app says how to allow it.
 
+**Send to client.** After review, **Send to client** emails the report from the app with the PDF attached (replies go to the sender), with an optional "Rate our service" link, and marks it as Sent. **Sent another way** just marks it.
+
 **Client feedback.** Supervisors and Team Leaders tap **Ask a client** (Site checks) or fill in the client's email in the Daily Shift Report. The client gets an email with a one-time link to feedback.html: 1–5 stars, comments with quick phrases, and requests. Answers go to the Feedback sheet and show in the app.
 
 **PDF reports.** Each report with a Google Doc also gets a PDF in the same Drive folder. The PDF is refreshed when the report is reviewed or marked as sent, and the app links to it.

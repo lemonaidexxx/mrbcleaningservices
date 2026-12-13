@@ -717,7 +717,7 @@
         ${clientFacing ? `<dt>Date sent</dt><dd>${r.sentAt ? `${esc(niceTime(r.sentAt))} by ${esc(r.sentBy)}${r.sentTo ? ' to ' + esc(r.sentTo) : ''}` : '<span class="muted">Not sent</span>'}</dd>` : ''}</dl>
       <div class="actions">
         ${mayReview && !r.reviewedBy ? `<button class="btn ok" data-act="review-report" data-id="${esc(r.reportId)}">Review this report</button>` : ''}
-        ${canReview() && clientFacing && r.reviewedBy && !r.sentAt ? `<button class="btn" data-act="send-report" data-id="${esc(r.reportId)}">Mark as sent to client</button>` : ''}
+        ${canReview() && clientFacing && r.reviewedBy && !r.sentAt ? `<button class="btn" data-act="send-report" data-id="${esc(r.reportId)}">Send to client</button>` : ''}
         ${canReview() && own && !isOwner() && !r.reviewedBy ? '<small class="muted">Waiting for another reviewer.</small>' : ''}
       </div></section>`;
     modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''} · <span class="pill">${esc(reviewState(r))}</span></p>
@@ -750,28 +750,39 @@
   function sendForm(id) {
     const r = S.data.reports.find((x) => x.reportId === id);
     if (!r) return;
-    const client = S.data.clients.find((c) => c.name === r.site);
-    const m = modal('Send to client · ' + r.title, `<form class="form">
-      <p class="muted">${esc(r.site)} · ${esc(niceDate(r.date))} · reviewed by ${esc(r.reviewedBy)}</p>
-      <label>Client email<input name="sentTo" type="email" value="${esc(client ? client.email : '')}" placeholder="name@client.com.au"></label>
-      ${r.docUrl ? `<p class="small">${r.pdfUrl ? `Attach the <a href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">PDF</a> to your email (open it, then download), or share the` : 'Share the'} <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a> with the client.</p>` : ''}
+    const client = (S.data.clients || []).find((c) => c.name === r.site);
+    const to = (r.data && r.data.clientEmail) || (client ? client.email : '') || '';
+    const msg = `Hello,\n\nPlease find attached the ${r.title} for ${r.site} on ${niceDate(r.date)}.`;
+    const m = modal('Send to client', `<form class="form">
+      <p class="muted">${esc(r.title)} · ${esc(r.site)} · ${esc(niceDate(r.date))}</p>
+      <label>To<input name="to" type="email" multiple required value="${esc(to)}" placeholder="client@example.com" autocomplete="off"></label>
+      <label>Cc<input name="cc" type="email" multiple placeholder="Optional" autocomplete="off"></label>
+      <label>Message<textarea name="message" rows="4">${esc(msg)}</textarea></label>
+      <p class="small attach">📎 PDF report attached${r.pdfUrl ? ` · <a href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">Preview</a>` : ''}</p>
+      <label class="check"><input type="checkbox" name="askFeedback" checked> Add "Rate our service" link</label>
       <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button>
-        <button type="button" class="btn ghost" data-act="mailto" data-id="${esc(id)}">Open email draft</button><button class="btn ok">Mark as sent</button></div></form>`);
+        <button type="button" class="btn ghost" data-act="mark-sent" data-id="${esc(id)}">Sent another way</button><button class="btn ok">Send email</button></div></form>`);
     m.querySelector('form').addEventListener('submit', (e) => {
       e.preventDefault();
-      const d = formData(e.target);
-      run('Saving…', async () => {
-        const rec = await API.call('markReportSent', { reportId: id, sentTo: d.sentTo });
-        Object.assign(r, rec);
-        closeModal(); render(); toast('Marked as sent'); openReport(id);
+      const F = e.target;
+      const d = { reportId: id, to: F.to.value, cc: F.cc.value, message: F.message.value, askFeedback: F.askFeedback.checked };
+      if (!d.to.trim()) return toast('Enter the client\'s email.', true);
+      run('Sending…', async () => {
+        const res = await API.call('sendReport', d);
+        Object.assign(r, res.report);
+        if (res.feedback) (S.data.feedback = S.data.feedback || []).push(res.feedback);
+        closeModal(); render(); toast('Report emailed to ' + d.to); openReport(id);
       });
     });
   }
-  function mailtoReport(id) {
+  function markSentOnly(id) {
     const r = S.data.reports.find((x) => x.reportId === id);
-    const to = ($('[name=sentTo]') || {}).value || '';
-    const body = `Hello,\n\nPlease find the ${r.title} for ${r.site} on ${niceDate(r.date)}.\n\n${r.summary}\n\n${r.pdfUrl ? 'Report (PDF): ' + r.pdfUrl + '\n\n' : r.docUrl ? 'Report: ' + r.docUrl + '\n\n' : ''}Kind regards,\n${me().name}\n${cfg.BUSINESS.name}\n${cfg.BUSINESS.phone}`;
-    window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`${r.title} – ${r.site} – ${r.date}`)}&body=${encodeURIComponent(body)}`;
+    const to = ($('[name=to]') || {}).value || '';
+    run('Saving…', async () => {
+      const rec = await API.call('markReportSent', { reportId: id, sentTo: to });
+      Object.assign(r, rec);
+      closeModal(); render(); toast('Marked as sent'); openReport(id);
+    });
   }
   function openForm(type) {
     Forms.open(type, {
@@ -1025,7 +1036,7 @@
       'stock-site': () => { S.stockSite = b.dataset.site; render(); },
       'review-report': () => reviewForm(id),
       'send-report': () => sendForm(id),
-      mailto: () => mailtoReport(id),
+      'mark-sent': () => markSentOnly(id),
       'exit-preview': () => exitPreview(),
       'preview-role': () => enterPreview(b.dataset.key),
       'ask-feedback': () => askFeedbackForm(),

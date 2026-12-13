@@ -179,6 +179,7 @@ const ACTIONS = {
   submitReport: submitReport_,
   reviewReport: reviewReport_,
   markReportSent: markReportSent_,
+  sendReport: sendReport_,
   setMyPhoto: setMyPhoto_,
 };
 
@@ -450,10 +451,9 @@ function requestFeedback_(u, d) {
   need_(u, 'supervisor', 'teamleader', 'scheduler');
   const email = String(d.email || '').trim().toLowerCase();
   if (!d.site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter the site and a valid client email.');
-  const rec = { token: Utilities.getUuid(), site: String(d.site).slice(0, 120), reportId: d.reportId || '', clientEmail: email,
-    clientName: String(d.clientName || '').slice(0, 100), requestedBy: u.name, requestedAt: new Date(), rating: '', comment: '', request: '', submittedAt: '' };
-  const link = FEEDBACK_PAGE + '?t=' + encodeURIComponent(rec.token);
-  const h = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  const rec = newFeedback_(u, d.site, email, d.clientName, d.reportId);
+  const link = feedbackLink_(rec);
+  const h = html_;
   MailApp.sendEmail({
     to: email,
     subject: 'How did we do? – MR. B Cleaning & Services',
@@ -486,6 +486,66 @@ function submitFeedback_(d) {
     update_('Feedback', 'token', t, { rating: r, comment: String(d.comment || '').slice(0, 1000), request: String(d.request || '').slice(0, 1000),
       clientName: String(d.name || f.clientName || '').slice(0, 100), submittedAt: new Date() });
     return { ok: true };
+  });
+}
+
+function newFeedback_(u, site, email, clientName, reportId) {
+  return { token: Utilities.getUuid(), site: String(site).slice(0, 120), reportId: reportId || '', clientEmail: email,
+    clientName: String(clientName || '').slice(0, 100), requestedBy: u.name, requestedAt: new Date(), rating: '', comment: '', request: '', submittedAt: '' };
+}
+function feedbackLink_(rec) { return FEEDBACK_PAGE + '?t=' + encodeURIComponent(rec.token); }
+function html_(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+const EMAIL_RE_ = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+function emailList_(v) {
+  const list = String(v || '').split(/[,;\s]+/).map(function (e) { return e.trim().toLowerCase(); }).filter(String);
+  list.forEach(function (e) { if (!EMAIL_RE_.test(e)) throw new Error('Check the email address: ' + e); });
+  if (list.length > 5) throw new Error('Send to 5 addresses at most.');
+  return list;
+}
+
+// Emails a reviewed client report to the client with its PDF attached, then marks it as sent.
+// d = { reportId, to, cc, message, askFeedback }
+function sendReport_(u, d) {
+  need_.apply(null, [u].concat(REVIEW_ROLES));
+  const r = find_('Reports', 'reportId', d.reportId);
+  if (!r) throw new Error('Report not found.');
+  if (CLIENT_FACING.indexOf(r.type) < 0) throw new Error('Only client reports are sent to clients.');
+  if (!r.reviewedBy) throw new Error('Review the report before sending it.');
+  if (!r.docUrl) throw new Error('This report has no PDF yet.');
+  const to = emailList_(d.to), cc = emailList_(d.cc);
+  if (!to.length) throw new Error('Enter the client\'s email.');
+
+  const pdfUrl = savePdf_(r.docUrl, r.pdfUrl);
+  const pdfId = (String(pdfUrl).match(/[-\w]{25,}/) || [])[0];
+  if (!pdfId) throw new Error('Could not make the PDF. Try again.');
+  const pdf = DriveApp.getFileById(pdfId).getBlob();
+  const dateTxt = Utilities.formatDate(r.date instanceof Date ? r.date : new Date(String(r.date) + 'T00:00:00'), TZ, 'd MMM yyyy');
+  pdf.setName(r.title + ' - ' + r.site + ' - ' + dateTxt + '.pdf');
+
+  const fb = d.askFeedback ? newFeedback_(u, r.site, to[0], '', r.reportId) : null;
+  const msg = String(d.message || '').slice(0, 3000).trim() || ('Hello,\n\nPlease find attached the ' + r.title + ' for ' + r.site + ' on ' + dateTxt + '.');
+  const sign = 'Kind regards,\n' + u.name + '\nMR. B Cleaning & Services';
+  const btn = fb ? '<p style="margin:18px 0 6px">How did we do? It takes under a minute.</p><p><a href="' + feedbackLink_(fb) +
+    '" style="display:inline-block;background:#1a6fb8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Rate our service</a></p>' : '';
+  MailApp.sendEmail({
+    to: to.join(','),
+    cc: cc.join(','),
+    replyTo: u.email,
+    name: 'MR. B Cleaning & Services',
+    subject: r.title + ' – ' + r.site + ' – ' + dateTxt,
+    body: msg + '\n\n' + (fb ? 'How did we do? ' + feedbackLink_(fb) + '\n\n' : '') + sign,
+    htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181b">' + html_(msg).replace(/\n/g, '<br>') + btn +
+      '<p style="margin-top:18px">' + html_(sign).replace(/\n/g, '<br>') + '</p></div>',
+    attachments: [pdf],
+  });
+
+  const sentTo = to.concat(cc).join(', ');
+  appendToDoc_(r.docUrl, 'Report Sent', [['Date sent', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')], ['Sent by', u.name], ['Sent to', sentTo]]);
+  return withLock_(function () {
+    if (fb) append_('Feedback', fb);
+    const out = { report: reportOut_(update_('Reports', 'reportId', d.reportId, { status: 'Sent', sentBy: u.name, sentAt: new Date(), sentTo: sentTo.slice(0, 200), pdfUrl: pdfUrl })) };
+    if (fb) { out.feedback = cleanRow_(fb); delete out.feedback.token; }
+    return out;
   });
 }
 
@@ -539,9 +599,6 @@ function submitReport_(u, d) {
     rec.pdfUrl = savePdf_(rec.docUrl, '');
   }
 
-  if (d.data && d.data.feedbackEmail) {
-    try { requestFeedback_(u, { site: d.site, email: d.data.feedbackEmail, reportId: d.reportId }); } catch (e) { /* the report still saves */ }
-  }
   return withLock_(function () {
     append_('Reports', rec);
     if (d.type === 'stock') applyStockCount_(u, d.site, d.counts || [], d.reportId);

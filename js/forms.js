@@ -291,6 +291,7 @@
           { id: 'period', type: 'text', label: 'Shift / period', hint: 'Start – Finish' },
           { id: 'supervisor', type: 'text', label: 'Supervisor', default: 'me' },
           { id: 'preparedBy', type: 'text', label: 'Prepared by', default: 'me', readonly: true },
+          { id: 'clientEmail', type: 'text', label: 'Client email', hint: 'For sending the report', email: true },
         ] },
         { title: 'Shift Status Summary', note: 'Select one overall result and record the main message.', fields: [
           { id: 'work', type: 'radio', label: 'Work', options: ['All scheduled tasks completed', 'Partially completed', 'Not completed'], required: true },
@@ -322,7 +323,6 @@
             { id: 'item', label: 'Item', type: 'stockItem' }, { id: 'concern', label: 'Concern', type: 'select', options: ['Low', 'Out', 'Faulty'] }, { id: 'action', label: 'Requested action' }] },
         ] },
         { title: 'Client Requests / Feedback', fields: [
-          { id: 'feedbackEmail', type: 'text', label: 'Email the client a feedback form', hint: 'client@example.com', email: true },
           { id: 'requests', type: 'table', label: 'Requests', rows: 0, addLabel: 'Add request', columns: [
             { id: 'request', label: 'Request / concern' }, { id: 'response', label: 'Response / commitment' }, { id: 'owner', label: 'Owner / due' }] },
         ] },

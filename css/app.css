@@ -587,3 +587,4 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
 .qp { border: 1px dashed #c4c4cc; background: #fff; color: #3f3f46; font: inherit; font-size: .8rem; font-weight: 500; padding: .28rem .65rem; border-radius: 999px; cursor: pointer; }
 .qp:hover { background: var(--soft); border-style: solid; }
 .stars-sm { color: #f5a623; letter-spacing: 1px; font-size: .95rem; white-space: nowrap; }
+.attach { color: var(--muted); margin: -.2rem 0 0; }

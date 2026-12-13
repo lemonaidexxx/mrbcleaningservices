@@ -233,6 +233,26 @@
         Object.assign(r, { status: 'Sent', sentBy: user.name, sentAt: iso(new Date()), sentTo: d.sentTo || '' });
         save(); return r;
       },
+      sendReport(d) {
+        need('supervisor');
+        const r = db.reports.find((x) => x.reportId === d.reportId);
+        if (!r) throw new Error('Report not found.');
+        if (!CLIENT_FACING.includes(r.type)) throw new Error('Only client reports are sent to clients.');
+        if (!r.reviewedBy) throw new Error('Review the report before sending it.');
+        const list = (v) => String(v || '').split(/[,;\s]+/).filter(Boolean);
+        const to = list(d.to), cc = list(d.cc);
+        if (!to.length) throw new Error("Enter the client's email.");
+        to.concat(cc).forEach((e) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Check the email address: ' + e); });
+        const sentTo = to.concat(cc).join(', ');
+        Object.assign(r, { status: 'Sent', sentBy: user.name, sentAt: iso(new Date()), sentTo });
+        let feedback = null;
+        if (d.askFeedback) {
+          feedback = { token: Math.random().toString(36).slice(2) + Date.now().toString(36), site: r.site, reportId: r.reportId, clientName: '', clientEmail: to[0], requestedBy: user.name, requestedAt: iso(new Date()), rating: '', comment: '', request: '', submittedAt: '' };
+          (db.feedback = db.feedback || []).push(feedback);
+        }
+        save();
+        return { report: r, feedback: feedback && Object.assign({}, feedback, { token: undefined }) };
+      },
       moveStock(d) {
         need('restocker', 'cleaner', 'teamleader', 'supervisor');
         const change = Number(d.change);
