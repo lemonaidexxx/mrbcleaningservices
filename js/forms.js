@@ -8,24 +8,24 @@
   const DONE3 = ['Completed', 'Not completed / Issue found', 'Not applicable'];
 
   const STOCK_ITEMS = [
-    { item: 'Cafetto MFC Blue milk frother cleaner', category: 'Kitchen', unit: 'bottle' },
-    { item: 'Dettol wipes', category: 'Cleaning', unit: 'pack' },
-    { item: 'Dettol antibacterial disinfectant', category: 'Cleaning', unit: 'bottle' },
-    { item: 'Palmolive antibacterial lemon', category: 'Cleaning', unit: 'bottle' },
-    { item: 'Dettol antiseptic solution', category: 'Cleaning', unit: 'bottle' },
-    { item: 'Palmolive antibacterial white tea', category: 'Cleaning', unit: 'bottle' },
-    { item: 'Lavender air freshener', category: 'Cleaning', unit: 'can' },
-    { item: 'Dettol Refresh instant hand sanitiser', category: 'Hygiene', unit: 'bottle' },
-    { item: 'Mop Heads (Blue)', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
-    { item: 'Mop Heads (Red)', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
-    { item: 'Mop Heads (Yellow)', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
-    { item: 'Toilet brush', category: 'Equipment', unit: 'each' },
-    { item: 'Toilet bin bucket', category: 'Equipment', unit: 'each' },
-    { item: 'Naked syrups chocolate powder', category: 'Kitchen', unit: 'tub' },
-    { item: 'Pure green tea', category: 'Kitchen', unit: 'box' },
-    { item: 'Coffee beans', category: 'Kitchen', unit: 'bag' },
-    { item: 'Sugar', category: 'Kitchen', unit: 'pack' },
-    { item: 'Spoons', category: 'Kitchen', unit: 'pack' },
+    { item: 'Cafetto MFC Blue milk frother cleaner', img: 'assets/stock/cafetto.jpg', category: 'Kitchen', unit: 'bottle' },
+    { item: 'Dettol wipes', img: 'assets/stock/dettol-wipes.jpg', category: 'Cleaning', unit: 'pack' },
+    { item: 'Dettol antibacterial disinfectant', img: 'assets/stock/dettol-disinfectant.jpg', category: 'Cleaning', unit: 'bottle' },
+    { item: 'Palmolive antibacterial lemon', img: 'assets/stock/palmolive-lemon.jpg', category: 'Cleaning', unit: 'bottle' },
+    { item: 'Dettol antiseptic solution', img: 'assets/stock/dettol-antiseptic.jpg', category: 'Cleaning', unit: 'bottle' },
+    { item: 'Palmolive antibacterial white tea', img: 'assets/stock/palmolive-white-tea.jpg', category: 'Cleaning', unit: 'bottle' },
+    { item: 'Lavender air freshener', img: 'assets/stock/lavender-air-freshener.jpg', category: 'Cleaning', unit: 'can' },
+    { item: 'Dettol Refresh instant hand sanitiser', img: 'assets/stock/dettol-sanitiser.jpg', category: 'Hygiene', unit: 'bottle' },
+    { item: 'Mop Heads (Blue)', img: 'assets/stock/mop-blue.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
+    { item: 'Mop Heads (Red)', img: 'assets/stock/mop-red.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
+    { item: 'Mop Heads (Yellow)', img: 'assets/stock/mop-yellow.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
+    { item: 'Toilet brush', img: 'assets/stock/toilet-brush.jpg', category: 'Equipment', unit: 'each' },
+    { item: 'Toilet bin bucket', img: 'assets/stock/toilet-bin.jpg', category: 'Equipment', unit: 'each' },
+    { item: 'Naked syrups chocolate powder', img: 'assets/stock/naked-chocolate.jpg', category: 'Kitchen', unit: 'tub' },
+    { item: 'Pure green tea', img: 'assets/stock/green-tea.jpg', category: 'Kitchen', unit: 'box' },
+    { item: 'Coffee beans', img: 'assets/stock/coffee-beans.jpg', category: 'Kitchen', unit: 'bag' },
+    { item: 'Sugar', img: 'assets/stock/sugar.jpg', category: 'Kitchen', unit: 'pack' },
+    { item: 'Spoons', img: 'assets/stock/spoons.jpg', category: 'Kitchen', unit: 'pack' },
   ];
 
   const CLOSING_ITEMS = [
@@ -489,7 +489,7 @@
         }).join('')}
           <button type="button" class="link-btn" data-fill="${f.id}" data-val="${esc(f.options[0])}">Mark all as “${esc(f.options[0])}”</button></div>`;
       case 'counts':
-        return `<div class="counts" data-field="${f.id}">${f.items.map((it, i) => `<label class="count-row"><span>${esc(it.item)}${it.optional ? '' : ' <span class="req">*</span>'}${it.optional ? `<small>${esc(it.optional)}</small>` : ''}<small class="last" data-last="${i}"></small></span>
+        return `<div class="counts" data-field="${f.id}">${f.items.map((it, i) => `<label class="count-row${it.img ? ' has-img' : ''}">${it.img ? `<button type="button" class="stock-img" data-zoom="${esc(it.img)}" data-cap="${esc(it.item)}" aria-label="Show photo of ${esc(it.item)}"><img src="${esc(it.img)}" alt="" loading="lazy"></button>` : ''}<span>${esc(it.item)}${it.optional ? '' : ' <span class="req">*</span>'}${it.optional ? `<small>${esc(it.optional)}</small>` : ''}<small class="last" data-last="${i}"></small></span>
           <input type="number" min="0" step="1" inputmode="numeric" name="${name}_${i}" aria-label="${esc(it.item)} quantity"></label>`).join('')}</div>`;
       case 'table': {
         const rows = f.prefill === 'attendance' ? st.ctx.attendance() : (f.prefillRows || Array.from({ length: f.rows == null ? 1 : f.rows }, () => ({})));
@@ -571,9 +571,21 @@
     }
   }
 
+  function zoomImg(src, cap) {
+    const w = document.createElement('div');
+    w.className = 'zoom-wrap';
+    w.innerHTML = `<figure><img src="${esc(src)}" alt="${esc(cap)}"><figcaption>${esc(cap)} <small>Reference photo</small></figcaption></figure>`;
+    const close = () => { w.remove(); document.removeEventListener('keydown', esc_); };
+    const esc_ = (e) => { if (e.key === 'Escape') close(); };
+    w.addEventListener('click', close);
+    document.addEventListener('keydown', esc_);
+    document.body.appendChild(w);
+  }
+
   function onClick(st, e) {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.dataset.zoom) { e.preventDefault(); zoomImg(t.dataset.zoom, t.dataset.cap); return; }
     if (t.dataset.qp) {
       const ta = st.form.querySelector(`[name="f_${t.dataset.qp}"]`);
       const add = t.textContent.trim(), cur = ta.value.trim();

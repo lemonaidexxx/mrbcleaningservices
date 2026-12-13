@@ -105,3 +105,15 @@ Go to **Deploy → Manage deployments**, edit the deployment, set **Version** to
 - Phones must allow **location** for the site. GPS needs the `https://` address, which GitHub Pages provides.
 - Staff can add the app to their home screen. In the browser menu, choose **Add to Home screen**.
 - Photos and reports stay private in that account's Drive. Staff see their own photos in the app.
+
+## Stock Count reference photos
+
+Each Stock Count item shows a small reference photo (`assets/stock/`). Tap it to see it bigger.
+Product photos come from the retailers' product pages (Chemist Warehouse, Di Pacci, TerryWhite Chemmart,
+Crystalwhite, Galipo Foods, Voilà). Generic photos from Wikimedia Commons:
+
+- Coffee beans: "Roasted coffee beans" by MarkSweep, public domain.
+- Sugar: "Granulated White Sugar with Large Crystals, Bright Front Light" by Tobias Erbsland, CC BY-SA 4.0.
+- Spoons: "4 matching teaspoons" by Smirkybec, CC BY-SA 4.0.
+
+To change a photo, replace the file in `assets/stock/` (300 × 300 JPG works best) or edit `img` in `STOCK_ITEMS` in `js/forms.js`.
