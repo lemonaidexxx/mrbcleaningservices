@@ -332,7 +332,7 @@ function setJobStatus_(u, d) {
   return withLock_(function () {
     const job = find_('Jobs', 'jobId', d.jobId);
     if (!job) throw new Error('Job not found.');
-    if (!has_(u, 'admin', 'teamleader')) throw new Error('Only a Team Leader or Admin can change a job's status.');
+    if (!has_(u, 'admin', 'teamleader')) throw new Error('Only a Team Leader or Admin can change the status of a job.');
     if (!has_(u, 'admin') && splitEmails_(job.assignedEmails).indexOf(u.email) < 0) throw new Error('This job is not assigned to you.');
     const patch = { status: d.status, updated: new Date() };
     patch.calendarEventId = syncCalendar_(Object.assign({}, job, patch));
