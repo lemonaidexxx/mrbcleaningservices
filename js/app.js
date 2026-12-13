@@ -29,7 +29,7 @@
     superadmin: { label: 'Super Admin', desc: 'Everything, plus the Team page (add staff, set roles) and previewing the app as any person or role.' },
     executive: { label: 'Executive', desc: 'Like a manager: sees everything, reviews any report (including their own) and sends client reports.' },
     admin: { label: 'Admin', desc: 'Schedules and assigns jobs, manages clients, records sales and payments, sees photos, sign-offs and all site reports.' },
-    supervisor: { label: 'Site Supervisor', desc: 'Completes the Supervisor Shift Report & Handover and the client Daily Shift Report, reviews Team Leader checks and client service reports, and sends client reports once reviewed. Sees attendance, stock and every site report.' },
+    supervisor: { label: 'Site Supervisor', desc: 'Completes the Cleaning Supervisor Shift Report and Handover and the Daily Shift Report & Handover (client), reviews Team Leader checks and client service reports, and sends client reports once reviewed. Sees attendance, stock and every site report.' },
     teamleader: { label: 'Team Leader', desc: 'Completes the Daily Site Inspection (opening check and closing inspection) and the Stock Count, and can write a Cleaning Service Report.' },
     cleaner: { label: 'Cleaner', desc: 'Sees their own jobs, clocks in and out, takes photos, collects customer sign-off, logs supplies used and can write a Cleaning Service Report.' },
     restocker: { label: 'Restocker', desc: 'Manages supplies, restocks, the shopping list and stock counts.' },
@@ -465,7 +465,9 @@
         .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 40);
       return `
         <h1 class="page-title">Site checks</h1>
-        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong></button>`).join('')}</div>
+        <div class="form-launch">${forms.map(([id, d]) => id === 'inspection'
+          ? `<button class="launch" data-act="open-form" data-form="inspection" data-preset="Pre-start"><strong>${esc(d.title)}</strong><small>Opening check · start of shift</small></button><button class="launch" data-act="open-form" data-form="inspection" data-preset="Closing Inspection"><strong>${esc(d.title)}</strong><small>Closing inspection · end of shift</small></button>`
+          : `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong></button>`).join('')}</div>
         ${reviewCard()}
         ${feedbackCard()}
         <section class="card"><h2>Today at each site</h2>${siteStatusTable()}</section>
@@ -786,11 +788,13 @@
       closeModal(); render(); toast('Marked as sent'); openReport(id);
     });
   }
-  function openForm(type) {
+  function openForm(type, preset) {
     Forms.open(type, {
       me: me(), modal, closeModal, toast, run,
+      preset: preset && type === 'inspection' ? { inspectionType: preset } : null,
       onShiftNames: () => workingNow().map((w) => w.name),
       staffNames: () => S.data.staff.filter((s) => s.active).map((s) => s.name),
+      fieldStaffNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['cleaner', 'teamleader', 'supervisor', 'restocker'].includes(r))).map((s) => s.name),
       teamLeaderNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => r === 'teamleader' || r === 'supervisor')).map((s) => s.name).sort(),
       sitesAndClients: () => [...new Set(cfg.SITES.concat(S.data.clients.map((c) => c.name)))],
       inventory: () => S.data.inventory,
@@ -1034,7 +1038,7 @@
       'edit-sale': () => saleForm(S.data.sales.find((s) => s.saleId === id), b.dataset.job),
       'mark-paid': () => run('Saving…', async () => { const s = S.data.sales.find((x) => x.saleId === id); const r = await API.call('saveSale', { sale: Object.assign({}, s, { status: 'Paid' }) }); Object.assign(s, r); render(); }),
       'edit-staff': () => staffForm(S.data.staff.find((s) => s.email === b.dataset.email)),
-      'open-form': () => openForm(b.dataset.form),
+      'open-form': () => openForm(b.dataset.form, b.dataset.preset),
       'open-report': () => openReport(id),
       'stock-site': () => { S.stockSite = b.dataset.site; render(); },
       'review-report': () => reviewForm(id),

@@ -608,3 +608,5 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
   .shell.rail-min .rail .tab .tl { display: inline; }
   .shell.rail-min .rail .tab { padding: 0 .7rem; }
 }
+
+.launch small { display: block; font-size: .78rem; font-weight: 500; color: var(--muted); margin-top: .2rem; }

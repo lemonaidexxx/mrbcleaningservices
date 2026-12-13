@@ -62,7 +62,7 @@
 
   /* ------------------------------------------------------------ demo store */
   const Demo = (function () {
-    const KEY = 'mrb_demo_v4';
+    const KEY = 'mrb_demo_v5';
     const FORM_ROLES = { inspection: ['teamleader', 'supervisor'], stock: ['teamleader', 'restocker', 'supervisor'], shift: ['supervisor'], client: ['supervisor'], service: ['supervisor', 'teamleader', 'cleaner'] };
     const CLIENT_FACING = ['client', 'service'];
     const STATUSES = ['Scheduled', 'In progress', 'Completed', 'Cancelled'];
@@ -129,9 +129,9 @@
           summary: 'Priority: Within 48 hours · Needed: Sugar, Lavender air freshener', issues: 1, urgent: false, data: {}, docUrl: '', timestamp: iso(new Date(now - 44 * 3600e3)) },
         { reportId: 'R-DEMO3', type: 'inspection', title: 'Opening Check', site: 'Preston', date: day(0), email: 'raj@demo.mrb', name: 'Raj Patel',
           summary: 'Opening check · Raj Patel, Ana Lopez · PPE: Completed', issues: 0, urgent: false, data: {}, docUrl: '', timestamp: iso(new Date(now - 3 * 3600e3)) },
-        { reportId: 'R-DEMO4', type: 'shift', title: 'Supervisor Shift Report & Handover', site: 'Preston', date: day(-1), email: 'kim@demo.mrb', name: 'Kim Reyes', status: 'Submitted',
+        { reportId: 'R-DEMO4', type: 'shift', title: 'Cleaning Supervisor Shift Report and Handover', site: 'Preston', date: day(-1), email: 'kim@demo.mrb', name: 'Kim Reyes', status: 'Submitted',
           summary: 'Satisfactory · All scheduled work completed · Client follow up required. Coffee machine fault reported to client; technician booked.', issues: 1, urgent: false, data: {}, docUrl: '', timestamp: iso(new Date(now - 19 * 3600e3)) },
-        { reportId: 'R-DEMO5', type: 'client', title: 'Daily Shift Report (client)', site: 'Preston', date: day(-2), email: 'kim@demo.mrb', name: 'Kim Reyes', status: 'Sent',
+        { reportId: 'R-DEMO5', type: 'client', title: 'Daily Shift Report & Handover', site: 'Preston', date: day(-2), email: 'kim@demo.mrb', name: 'Kim Reyes', status: 'Sent',
           reviewedBy: 'Mia Santos', reviewedAt: iso(new Date(now - 40 * 3600e3)), followUpClosed: 'Not applicable', sentBy: 'Mia Santos', sentAt: iso(new Date(now - 39 * 3600e3)), sentTo: 'facilities@client.example',
           summary: 'Satisfactory · All scheduled tasks completed · No issues. All areas serviced as scheduled.', issues: 0, urgent: false, data: {}, docUrl: '', timestamp: iso(new Date(now - 42 * 3600e3)) },
       ];

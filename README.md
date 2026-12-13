@@ -8,7 +8,7 @@
 | Super Admin | Any form | Everything an Executive sees, plus **Team** (add staff, set roles) and **Preview as…** to see the app exactly as any person or role sees it |
 | Executive | Any form | Like a manager: everything (overview, site checks, review queue, urgent issues, jobs, who is working, sales, low stock, work distribution). Reviews any report, including their own, and sends client reports |
 | Admin | — | Weekly schedule (calendar), creates and assigns jobs, clients, who is working, all site reports, photos and sign-offs, sales and payments, completed jobs not yet invoiced |
-| Site Supervisor | Supervisor Shift Report & Handover, Daily Shift Report (client), plus any Team Leader form | Site checks with a review queue, attendance, stock per site. Reviews Team Leader checks and client reports (not their own) and marks client reports as sent |
+| Site Supervisor | Cleaning Supervisor Shift Report and Handover, Daily Shift Report & Handover (client), plus any Team Leader form | Site checks with a review queue, attendance, stock per site. Reviews Team Leader checks and client reports (not their own) and marks client reports as sent |
 | Team Leader | Daily Site Inspection (opening check / closing inspection), Stock Count & Replenishment, Cleaning Service Report | Site checks and stock per site |
 | Cleaner | Cleaning Service Report | Their jobs, clock in/out with GPS, geotagged photos, customer sign-off, supplies used |
 | Restocker | Stock Count & Replenishment | Stock levels, shopping list, restocks, usage history |
@@ -27,8 +27,8 @@ Everything is stored in the Super Admin's Google account (the one that runs the 
 - **In-app forms** replace the Google Forms and Word templates in the "Mr. B" Drive folder, with the same questions and answer choices:
   - Daily Site Inspection
   - Stock Count & Replenishment
-  - Supervisor Shift Report & Handover (Cleaning_Supervisor_Shift_Report_and_Handover_Template.docx)
-  - Daily Shift Report – client (Mr_B_Shift_Report.docx)
+  - Cleaning Supervisor Shift Report and Handover (Cleaning_Supervisor_Shift_Report_and_Handover_Template.docx)
+  - Daily Shift Report & Handover – client (Mr_B_Shift_Report.docx)
   - Cleaning Service Report (Mr_B_Service_Report.docx)
 
   Closing inspections, supervisor shift reports, client daily reports and service reports each become a Google Doc in `Reports/<site>`. Stock counts update the stock levels for that site.

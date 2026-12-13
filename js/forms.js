@@ -1,6 +1,6 @@
 // In-app versions of the MR. B forms and report templates:
 //   Daily Site Inspection (Google Form), Stock Count & Replenishment (Google Form),
-//   Supervisor Shift Report & Handover (Word), Cleaning Service Report (Word).
+//   Cleaning Supervisor Shift Report and Handover (Word), Daily Shift Report & Handover (Word), Cleaning Service Report (Word).
 // Each form is described as data below; one engine renders, validates and submits them.
 (function () {
   const cfg = window.MRB_CONFIG;
@@ -71,7 +71,7 @@
           { id: 'inspectionType', type: 'radio', label: 'Inspection type', options: ['Pre-start', 'Closing Inspection'], required: true },
         ] },
         { title: 'OPENING CHECK | Start of shift', showIf: { field: 'inspectionType', is: 'Pre-start' }, fields: [
-          { id: 'staffOnShift', type: 'text', label: 'Staff on shift (names)', required: true, default: 'onShift' },
+          { id: 'staffOnShift', type: 'checks', label: 'Staff on shift (names)', optionsFrom: 'staff', required: true, default: 'onShift' },
           { id: 'ppe', type: 'radio', label: 'PPE and wet-floor / warning signs available', options: DONE2, required: true },
         ] },
         { title: 'CLOSING INSPECTION | End of shift', showIf: { field: 'inspectionType', is: 'Closing Inspection' }, fields: [
@@ -89,7 +89,7 @@
       makeDoc: (v) => v.inspectionType === 'Closing Inspection',
       title2: (v) => (v.inspectionType === 'Pre-start' ? 'Opening Check' : 'Closing Inspection'),
       summary(v) {
-        if (v.inspectionType === 'Pre-start') return `Opening check · ${v.staffOnShift} · PPE: ${v.ppe}`;
+        if (v.inspectionType === 'Pre-start') return `Opening check · ${[].concat(v.staffOnShift || []).join(', ')} · PPE: ${v.ppe}`;
         const c = v.closing || [];
         const ok = c.filter((x) => x.value === 'Completed').length, na = c.filter((x) => x.value === 'Not applicable').length;
         return `${ok}/${c.length - na} completed · ${v.finalCondition}${isNone(v.notCompleted) ? '' : ' · ' + v.notCompleted}`;
@@ -129,7 +129,7 @@
     },
 
     shift: {
-      title: 'Supervisor Shift Report & Handover',
+      title: 'Cleaning Supervisor Shift Report and Handover',
       icon: '☰',
       roles: ['supervisor'],
       intro: 'Complete at the end of every shift. Tick completed items, record exceptions, attach clear evidence, and identify anything the next supervisor must follow up.',
@@ -280,7 +280,7 @@
     // Mr_B_Shift_Report.docx — the client-facing daily report, prepared from the
     // Team Leader's inspection and the supervisor's shift report.
     client: {
-      title: 'Daily Shift Report (client)',
+      title: 'Daily Shift Report & Handover',
       icon: '✉',
       roles: ['supervisor'],
       intro: 'Client-facing summary, prepared from the daily inspection and scheduled-task checklists. Do not copy the full checklist: if a task was missed or an issue found, record the reason, action taken, responsible person and follow-up date.',
@@ -429,6 +429,7 @@
     form.addEventListener('input', (e) => { if (e.target.closest('tr[data-row]')) computeRow(e.target.closest('tr[data-row]')); });
     form.addEventListener('click', (e) => onClick(st, e));
     form.addEventListener('submit', (e) => { e.preventDefault(); submit(st); });
+    Object.entries(ctx.preset || {}).forEach(([id, val]) => setValue(st, findField(def, id), val));
     updateVisibility(st);
     form.querySelectorAll('tr[data-row]').forEach(computeRow);
   }
@@ -445,6 +446,7 @@
 
   function options(f, st) {
     if (f.optionsFrom === 'sites') return cfg.SITES;
+    if (f.optionsFrom === 'staff') return [...new Set((st.ctx.fieldStaffNames || st.ctx.staffNames)())].sort();
     if (f.optionsFrom === 'teamLeaders') return [...new Set([st.ctx.me.name].concat(st.ctx.teamLeaderNames ? st.ctx.teamLeaderNames() : []))];
     return f.options || [];
   }
@@ -467,7 +469,7 @@
         return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}"><option value="">Select…</option>${options(f, st).map((o) => `<option ${f.default && o === defaultValue(f, st) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
       case 'checks':
         return `<fieldset data-field="${f.id}" class="opts"><legend>${esc(f.label)}${req}</legend><div class="opt-row">${options(f, st).map((o) =>
-          `<label class="opt"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
+          `<label class="opt"><input type="checkbox" name="${name}" value="${esc(o)}" ${f.default === 'onShift' && st.ctx.onShiftNames().includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
       case 'checklist':
         return `<div class="checklist" data-field="${f.id}">${f.items.map((it, i) => {
           const opts = (f.naItems && f.naItems.includes(it)) ? DONE3 : f.options;
@@ -709,7 +711,7 @@
         let val;
         switch (f.type) {
           case 'radio': val = pick(F, n); break;
-          case 'checks': val = [...F.querySelectorAll(`[name="${n}"]:checked`)].map((x) => x.value); break;
+          case 'checks': val = [...F.querySelectorAll(`[name="${n}"]:checked`)].map((x) => x.value); if (f.required && !val.length) errors.push({ f, msg: `${f.label} is required.` }); break;
           case 'declaration': val = F.querySelector(`[name="${n}"]`).checked; break;
           case 'checklist':
             val = f.items.map((it, i) => ({ item: it, value: pick(F, `${n}_${i}`), note: ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() }));
