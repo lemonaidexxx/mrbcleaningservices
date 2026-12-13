@@ -21,17 +21,18 @@
   const initials = (n) => String(n).replace(/\(.*?\)/g, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const statusClass = (s) => ({ Scheduled: 'st-sched', 'In progress': 'st-prog', Completed: 'st-done', Cancelled: 'st-cancel' }[s] || '');
   const me = () => S.data.user;
-  const has = (...r) => me().roles.includes('owner') || r.some((x) => me().roles.includes(x));
-  const isOwner = () => me().roles.includes('owner');
+  const isTop = () => me().roles.includes('superadmin') || me().roles.includes('executive'); // sees and approves everything
+  const has = (...r) => isTop() || r.some((x) => me().roles.includes(x));
+  const isSuper = () => me().roles.includes('superadmin'); // also manages the team and previews other roles
   // Roles as the Mr. B folder names them.
   const ROLE_INFO = {
-    owner: { label: 'Owner / Manager', desc: 'Everything: the Overview, Team, reviews of supervisor and client reports, and sending reports to clients. Can preview the app as any role.' },
-    scheduler: { label: 'Scheduler', desc: 'Creates and assigns jobs, sees the calendar, who is working, photos and sign-offs, and all site reports.' },
+    superadmin: { label: 'Super Admin', desc: 'Everything, plus the Team page (add staff, set roles) and previewing the app as any person or role.' },
+    executive: { label: 'Executive', desc: 'Like a manager: sees everything, reviews any report (including their own) and sends client reports.' },
+    admin: { label: 'Admin', desc: 'Schedules and assigns jobs, manages clients, records sales and payments, sees photos, sign-offs and all site reports.' },
     supervisor: { label: 'Site Supervisor', desc: 'Completes the Supervisor Shift Report & Handover and the client Daily Shift Report, reviews Team Leader checks and client service reports, and sends client reports once reviewed. Sees attendance, stock and every site report.' },
     teamleader: { label: 'Team Leader', desc: 'Completes the Daily Site Inspection (opening check and closing inspection) and the Stock Count, and can write a Cleaning Service Report.' },
-    cleaner: { label: 'Cleaner', desc: 'Sees their own jobs, clocks in and out, takes geotagged photos, collects customer sign-off, logs supplies used and can write a Cleaning Service Report.' },
+    cleaner: { label: 'Cleaner', desc: 'Sees their own jobs, clocks in and out, takes photos, collects customer sign-off, logs supplies used and can write a Cleaning Service Report.' },
     restocker: { label: 'Restocker', desc: 'Manages supplies, restocks, the shopping list and stock counts.' },
-    sales: { label: 'Sales', desc: 'Records sales and payments, and sees completed jobs that still need invoicing.' },
   };
   const roleLabel = (r) => (ROLE_INFO[r] || { label: r }).label;
   const canReview = () => has('supervisor');
@@ -88,7 +89,7 @@
           <div class="demo-people">${API.Demo.people().map((p) => `<button class="person" data-act="demo-login" data-email="${esc(p.email)}">
             <span class="avatar">${esc(initials(p.name))}</span><span><strong>${esc(p.name)}</strong><small>${esc(p.roles.map(roleLabel).join(' + '))}</small></span></button>`).join('')}</div>
           <button class="link-btn" data-act="demo-reset">Reset demo data</button>`
-        : `<p>Sign in with the Google account the owner added to the staff list.</p><div id="gsi-btn" class="gsi"></div>`}
+        : `<p>Sign in with the Google account a Super Admin added to the staff list.</p><div id="gsi-btn" class="gsi"></div>`}
         <p class="small muted"><a href="index.html">← Back to website</a></p>
       </div></div>`;
     if (!demo) initGoogle();
@@ -136,16 +137,16 @@
     if (!S.data) showLogin(err ? err + ' If you have more than one Google account, sign in again and choose the right one.' : '');
   }
 
-  /* ------------------------------------------- owner: preview as a role */
-  // The owner can see exactly what each role sees. The data is narrowed with the same
+  /* ------------------------------------- Super Admin: preview as a role */
+  // A Super Admin can see exactly what each role sees. The data is narrowed with the same
   // rules the server uses, and saving is switched off until the preview ends.
-  const realOwner = () => (S.full ? S.full.user : S.data.user).roles.includes('owner');
+  const realSuper = () => (S.full ? S.full.user : S.data.user).roles.includes('superadmin');
   function previewChoices() {
     const all = S.full || S.data;
     const out = [];
-    all.staff.filter((s) => s.active && !s.roles.includes('owner')).sort((a, b) => a.name.localeCompare(b.name))
+    all.staff.filter((s) => s.active && !s.roles.includes('superadmin')).sort((a, b) => a.name.localeCompare(b.name))
       .forEach((p) => out.push({ key: 'p|' + p.email, group: 'People', label: `${p.name} — ${p.roles.map(roleLabel).join(' + ')}`, user: { email: p.email, name: p.name, roles: p.roles } }));
-    API.ROLES.filter((r) => r !== 'owner').forEach((r) => out.push({ key: 'r|' + r, group: 'One role only', label: roleLabel(r) + ' only', user: { email: 'example-' + r + '@preview', name: 'Example ' + roleLabel(r), roles: [r] } }));
+    API.ROLES.filter((r) => r !== 'superadmin').forEach((r) => out.push({ key: 'r|' + r, group: 'One role only', label: roleLabel(r) + ' only', user: { email: 'example-' + r + '@preview', name: 'Example ' + roleLabel(r), roles: [r] } }));
     return out;
   }
   function enterPreview(key) {
@@ -237,13 +238,13 @@
 
   const TABS = [
     { id: 'overview', label: 'Overview', icon: '◎', ok: () => true },
-    { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'supervisor', 'scheduler') },
-    { id: 'schedule', label: 'Schedule', icon: '▦', ok: () => has('scheduler') },
+    { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'supervisor', 'admin') },
+    { id: 'schedule', label: 'Schedule', icon: '▦', ok: () => has('admin') },
     { id: 'myjobs', label: 'My jobs', icon: '✓', ok: () => me().roles.includes('cleaner') || S.data.jobs.some((j) => emails(j).includes(me().email)) },
     { id: 'stock', label: 'Stock', icon: '▤', ok: () => has('restocker', 'teamleader', 'supervisor') },
-    { id: 'sales', label: 'Sales', icon: '$', ok: () => has('sales') },
-    { id: 'records', label: 'Photos & sign-offs', icon: '◉', ok: () => has('scheduler') },
-    { id: 'team', label: 'Team', icon: '☺', ok: () => isOwner() },
+    { id: 'sales', label: 'Sales', icon: '$', ok: () => has('admin') },
+    { id: 'records', label: 'Photos & sign-offs', icon: '◉', ok: () => has('admin') },
+    { id: 'team', label: 'Team', icon: '☺', ok: () => isSuper() },
   ];
   const tabs = () => TABS.filter((t) => t.ok());
   // Which pages someone with only role r would get (for the Team page's role table).
@@ -275,7 +276,7 @@
             <span class="bar-title">${esc((TABS.find((t) => t.id === (view === 'job' ? S.back : view)) || { label: 'Job' }).label)}</span>
             ${API.DEMO ? '<span class="pill demo">Demo data</span>' : ''}
             <div class="who">
-              ${realOwner() ? `<label class="preview-pick"><span class="sr-only">Preview the app as</span><select data-act-preview aria-label="Preview the app as another role">
+              ${realSuper() ? `<label class="preview-pick"><span class="sr-only">Preview the app as</span><select data-act-preview aria-label="Preview the app as another role">
                 <option value="">Preview as…</option>${['People', 'One role only'].map((g) => `<optgroup label="${g}">${previewChoices().filter((c) => c.group === g).map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>` : ''}
               <button type="button" class="who-btn" data-act="profile" title="My profile and photo">${av(u.email, u.name, 'sm')}<span class="who-text"><strong>${esc(u.name)}</strong></span></button>
               <button class="btn ghost sm m-only" data-act="signout">Sign out</button></div>
@@ -368,7 +369,7 @@
 
   /* ------------------------------------------------------ client feedback */
   const stars = (n) => '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
-  const canAskFeedback = () => has('supervisor', 'teamleader', 'scheduler');
+  const canAskFeedback = () => has('supervisor', 'teamleader', 'admin');
   function feedbackCard() {
     if (!canAskFeedback()) return '';
     const list = (S.data.feedback || []).slice().sort((a, b) => String(b.submittedAt || b.requestedAt).localeCompare(String(a.submittedAt || a.requestedAt)));
@@ -407,7 +408,7 @@
   const after = {};
   const VIEWS = {
     overview() {
-      const d = S.data, t = today(), u = me(), own = isOwner();
+      const d = S.data, t = today(), u = me(), own = isTop();
       const wk = ymd(monday(new Date())), wkEnd = ymd(addDays(monday(new Date()), 6));
       const todays = d.jobs.filter((j) => j.date === t && j.status !== 'Cancelled');
       const mineToday = todays.filter((j) => emails(j).includes(u.email));
@@ -425,9 +426,9 @@
       // Each role adds its own parts, so someone with several roles sees all of them on one page.
       const show = {
         mine: !own && (u.roles.includes('cleaner') || mineToday.length > 0),
-        jobs: has('scheduler'),
-        checks: has('teamleader', 'supervisor', 'scheduler'),
-        sales: has('sales'),
+        jobs: has('admin'),
+        checks: has('teamleader', 'supervisor', 'admin'),
+        sales: has('admin'),
         stock: has('restocker', 'teamleader', 'supervisor'),
       };
       const clock = myClock();
@@ -526,19 +527,19 @@
       const photos = S.data.photos.filter((p) => p.jobId === j.jobId);
       const signs = S.data.signoffs.filter((s) => s.jobId === j.jobId);
       const assigned = emails(j).includes(me().email);
-      const canWork = assigned || has('scheduler');
+      const canWork = assigned || has('admin');
       const clock = myClock();
       const hereIn = clock && clock.jobId === j.jobId;
       const usedItems = (S.data.moves || []).filter((m) => m.jobId === j.jobId);
       return `
         <button class="link-btn" data-act="nav" data-view="${esc(S.back || defaultView())}">← Back</button>
         <div class="page-head"><div><h1 class="page-title">${esc(j.clientName)}</h1><p class="muted">${esc(j.service || '')} · ${esc(niceDate(j.date))} ${esc(j.start || '')}${j.end ? '–' + esc(j.end) : ''} · <span class="pill ${statusClass(j.status)}">${esc(j.status)}</span></p></div>
-          ${has('scheduler') ? `<button class="btn ghost" data-act="edit-job" data-id="${esc(j.jobId)}">Edit job</button>` : ''}</div>
+          ${has('admin') ? `<button class="btn ghost" data-act="edit-job" data-id="${esc(j.jobId)}">Edit job</button>` : ''}</div>
         <div class="grid2">
           <section class="card"><h2>Details</h2><dl class="dl">
             <dt>Address</dt><dd>${j.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.address)}" target="_blank" rel="noopener">${esc(j.address)}</a>` : '—'}</dd>
             <dt>Staff</dt><dd>${emails(j).map((e) => esc(staffName(e))).join(', ') || 'Unassigned'}</dd>
-            ${has('scheduler', 'sales') ? `<dt>Price</dt><dd>${money(j.price)}</dd>` : ''}
+            ${has('admin') ? `<dt>Price</dt><dd>${money(j.price)}</dd>` : ''}
             <dt>Job ID</dt><dd>${esc(j.jobId)}</dd>
             ${j.notes ? `<dt>Notes</dt><dd>${esc(j.notes)}</dd>` : ''}</dl></section>
           ${canWork ? `<section class="card"><h2>On site</h2>
@@ -547,7 +548,7 @@
               <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">Take photo</button>
               ${j.status !== 'Completed' ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
             </div>
-            <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('scheduler')).map((s) => `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+            <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('admin')).map((s) => `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
             ${S.data.inventory.length ? `<button class="link-btn" data-act="use-stock" data-job="${esc(j.jobId)}">Log supplies used on this job</button>` : ''}
           </section>` : ''}
         </div>
@@ -614,16 +615,16 @@
             return `<tr class="${s.active ? '' : 'inactive'}"><td>${av(s.email, s.name, 'xs')} <strong>${esc(s.name)}</strong></td><td>${esc(s.email)}</td>
             <td>${s.roles.map((r) => `<span class="pill role">${esc(roleLabel(r))}</span>`).join(' ')}</td><td>${d ? `${d.jobs} jobs · ${d.hours.toFixed(1)} h` : '—'}</td>
             <td>${!s.active ? '<span class="pill">Inactive</span>' : w ? '<span class="pill st-prog">Working</span>' : '<span class="pill">Off</span>'}</td>
-            <td class="row-actions">${s.active && !s.roles.includes('owner') ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc('p|' + s.email)}">Preview</button>` : ''}<button class="btn sm ghost" data-act="edit-staff" data-email="${esc(s.email)}">Edit</button></td></tr>`; }).join('')}
+            <td class="row-actions">${s.active && !s.roles.includes('superadmin') ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc('p|' + s.email)}">Preview</button>` : ''}<button class="btn sm ghost" data-act="edit-staff" data-email="${esc(s.email)}">Edit</button></td></tr>`; }).join('')}
         </tbody></table></div></section>
         <section class="card"><h2>What each role can do</h2>
           <p class="small muted">A person can have several roles; they then see every page and form those roles allow, combined. Use <strong>Preview as…</strong> at the top, or Preview on a person above, to see exactly what someone sees.</p>
           <div class="table-wrap"><table class="roles-t"><thead><tr><th>Role</th><th>What they do</th><th>Forms they fill in</th><th>Pages</th><th></th></tr></thead><tbody>
           ${API.ROLES.map((r) => {
-            const forms = Object.values(Forms.DEFS).filter((d) => d.roles.includes(r) || r === 'owner').map((d) => d.title);
+            const forms = Object.values(Forms.DEFS).filter((d) => d.roles.includes(r) || r === 'superadmin' || r === 'executive').map((d) => d.title);
             const pages = TABS.filter((t) => roleSees(r, t)).map((t) => t.label);
             return `<tr><td><strong>${esc(roleLabel(r))}</strong></td><td>${esc(ROLE_INFO[r].desc)}</td><td>${esc(forms.join(', ') || '—')}</td><td>${esc(pages.join(', '))}</td>
-              <td>${r !== 'owner' ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc('r|' + r)}">Preview</button>` : ''}</td></tr>`;
+              <td>${r !== 'superadmin' ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc('r|' + r)}">Preview</button>` : ''}</td></tr>`;
           }).join('')}</tbody></table></div></section>`;
     },
   };
@@ -660,7 +661,7 @@
   }
   function reviewQueue() {
     if (!canReview()) return [];
-    return S.data.reports.filter((r) => needsReview(r) && (isOwner() || r.email !== me().email))
+    return S.data.reports.filter((r) => needsReview(r) && (isTop() || r.email !== me().email))
       .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
   }
   function toSend() {
@@ -708,7 +709,7 @@
       return `<h3 class="rsec">${esc(s.title)}</h3><dl class="dl">${fields.map((f) => `<dt>${esc(f.label || (f.type === 'declaration' ? 'Declaration' : f.type === 'counts' ? 'Quantities' : ''))}</dt><dd>${valueHtml(f, d[f.id])}</dd>`).join('')}</dl>`;
     }).join('') : '';
     const own = r.email === me().email;
-    const mayReview = canReview() && (isOwner() || !own);
+    const mayReview = canReview() && (isTop() || !own);
     const clientFacing = CLIENT_FACING.includes(r.type);
     const review = `<section class="review-box"><h3>${clientFacing ? 'Report Review' : 'Manager Review'}</h3><dl class="dl">
         <dt>Prepared by</dt><dd>${esc(r.name)} · ${esc(niceTime(r.timestamp))}</dd>
@@ -718,7 +719,7 @@
       <div class="actions">
         ${mayReview && !r.reviewedBy ? `<button class="btn ok" data-act="review-report" data-id="${esc(r.reportId)}">Review this report</button>` : ''}
         ${canReview() && clientFacing && r.reviewedBy && !r.sentAt ? `<button class="btn" data-act="send-report" data-id="${esc(r.reportId)}">Send to client</button>` : ''}
-        ${canReview() && own && !isOwner() && !r.reviewedBy ? '<small class="muted">Waiting for another reviewer.</small>' : ''}
+        ${canReview() && own && !isTop() && !r.reviewedBy ? '<small class="muted">Waiting for another reviewer.</small>' : ''}
       </div></section>`;
     modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''} · <span class="pill">${esc(reviewState(r))}</span></p>
       <p>${esc(r.summary)}</p>

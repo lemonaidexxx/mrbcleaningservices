@@ -3,7 +3,7 @@
   const cfg = window.MRB_CONFIG;
   const DEMO = !cfg.API_URL;
   let token = null;
-  let readOnly = false; // owner's "preview as role" mode: nothing may be saved
+  let readOnly = false; // Super Admin's "preview as role" mode: nothing may be saved
   const READ_ACTIONS = ['me', 'load', 'geocode'];
 
   async function call(action, data) {
@@ -17,38 +17,52 @@
     if (!res.ok) throw new Error('Server error ' + res.status);
     const j = await res.json();
     if (!j.ok) throw new Error(j.error || 'Request failed');
-    return j.data;
+    return modernRoles(j.data);
+  }
+
+  // Older backends still say owner / scheduler / sales.
+  const OLD = { owner: 'superadmin', manager: 'executive', scheduler: 'admin', sales: 'admin' };
+  const fixRoles = (list) => [...new Set((list || []).map((r) => OLD[r] || r))];
+  function modernRoles(d) {
+    if (!d || typeof d !== 'object') return d;
+    if (Array.isArray(d.roles) && d.email) d.roles = fixRoles(d.roles);
+    if (d.user && Array.isArray(d.user.roles)) d.user.roles = fixRoles(d.user.roles);
+    if (Array.isArray(d.staff)) d.staff.forEach((x) => { x.roles = fixRoles(x.roles); });
+    if (Array.isArray(d.roles) && !d.email) d.roles = fixRoles(d.roles);
+    return d;
   }
 
   /* ----------------------------------------------------------- access rules */
   // What each role may see. Mirrors load_() in apps-script/Code.gs; used by the demo store
-  // and by the owner's "preview as role" view.
-  const ROLES = ['owner', 'scheduler', 'supervisor', 'teamleader', 'cleaner', 'restocker', 'sales'];
+  // and by the Super Admin's "preview as role" view.
+  const ROLES = ['superadmin', 'executive', 'admin', 'supervisor', 'teamleader', 'cleaner', 'restocker'];
+  const TOP = ['superadmin', 'executive'];
+  const isTop = (u) => TOP.some((r) => u.roles.includes(r));
   function scope(all, user) {
-    const has = (...r) => user.roles.includes('owner') || r.some((x) => user.roles.includes(x));
+    const has = (...r) => isTop(user) || r.some((x) => user.roles.includes(x));
     const mine = (j) => String(j.assignedEmails || '').split(/[,;\s]+/).includes(user.email);
-    const jobs = has('scheduler', 'sales') ? all.jobs : all.jobs.filter(mine);
+    const jobs = has('admin') ? all.jobs : all.jobs.filter(mine);
     const ids = new Set(jobs.map((j) => j.jobId));
-    let photos = has('scheduler') ? all.photos : all.photos.filter((p) => ids.has(p.jobId));
+    let photos = has('admin') ? all.photos : all.photos.filter((p) => ids.has(p.jobId));
     if (has('teamleader', 'supervisor')) photos = photos.concat(all.photos.filter((p) => /^R-/.test(p.jobId) && !photos.includes(p)));
     return {
       user, statuses: all.statuses || ['Scheduled', 'In progress', 'Completed', 'Cancelled'], roles: ROLES,
       staff: all.staff.filter((s) => s.active || has()).map((s) => Object.assign({}, s, { phone: has() ? s.phone : '' })),
       jobs, photos,
-      clients: has('scheduler', 'sales') ? all.clients : [],
-      timelog: has('scheduler', 'supervisor', 'teamleader') ? all.timelog : all.timelog.filter((t) => t.email === user.email),
-      signoffs: has('scheduler', 'sales') ? all.signoffs : all.signoffs.filter((s) => ids.has(s.jobId)),
+      clients: has('admin') ? all.clients : [],
+      timelog: has('admin', 'supervisor', 'teamleader') ? all.timelog : all.timelog.filter((t) => t.email === user.email),
+      signoffs: has('admin') ? all.signoffs : all.signoffs.filter((s) => ids.has(s.jobId)),
       inventory: has('restocker', 'cleaner', 'teamleader', 'supervisor') ? all.inventory : [],
       moves: has('restocker', 'teamleader', 'supervisor') ? all.moves : [],
-      sales: has('sales') ? all.sales : [],
-      reports: has('scheduler', 'supervisor', 'teamleader') ? all.reports : all.reports.filter((r) => r.email === user.email),
-      feedback: has('scheduler', 'supervisor', 'teamleader') ? (all.feedback || []).map((f) => Object.assign({}, f, { token: undefined })) : [],
+      sales: has('admin') ? all.sales : [],
+      reports: has('admin', 'supervisor', 'teamleader') ? all.reports : all.reports.filter((r) => r.email === user.email),
+      feedback: has('admin', 'supervisor', 'teamleader') ? (all.feedback || []).map((f) => Object.assign({}, f, { token: undefined })) : [],
     };
   }
 
   /* ------------------------------------------------------------ demo store */
   const Demo = (function () {
-    const KEY = 'mrb_demo_v3';
+    const KEY = 'mrb_demo_v4';
     const FORM_ROLES = { inspection: ['teamleader', 'supervisor'], stock: ['teamleader', 'restocker', 'supervisor'], shift: ['supervisor'], client: ['supervisor'], service: ['supervisor', 'teamleader', 'cleaner'] };
     const CLIENT_FACING = ['client', 'service'];
     const STATUSES = ['Scheduled', 'In progress', 'Completed', 'Cancelled'];
@@ -65,8 +79,9 @@
 
     function seed() {
       const staff = [
-        { email: 'owner@demo.mrb', name: 'Mia (Owner)', roles: ['owner'], phone: '', active: true },
-        { email: 'sam@demo.mrb', name: 'Sam Nguyen', roles: ['scheduler', 'sales'], phone: '', active: true },
+        { email: 'owner@demo.mrb', name: 'Mia Santos', roles: ['superadmin'], phone: '', active: true },
+        { email: 'ben@demo.mrb', name: 'Ben Cruz', roles: ['executive'], phone: '', active: true },
+        { email: 'sam@demo.mrb', name: 'Sam Nguyen', roles: ['admin'], phone: '', active: true },
         { email: 'kim@demo.mrb', name: 'Kim Reyes', roles: ['supervisor'], phone: '', active: true },
         { email: 'ana@demo.mrb', name: 'Ana Lopez', roles: ['cleaner'], phone: '', active: true },
         { email: 'raj@demo.mrb', name: 'Raj Patel', roles: ['teamleader', 'cleaner'], phone: '', active: true },
@@ -117,7 +132,7 @@
         { reportId: 'R-DEMO4', type: 'shift', title: 'Supervisor Shift Report & Handover', site: 'Preston', date: day(-1), email: 'kim@demo.mrb', name: 'Kim Reyes', status: 'Submitted',
           summary: 'Satisfactory · All scheduled work completed · Client follow up required. Coffee machine fault reported to client; technician booked.', issues: 1, urgent: false, data: {}, docUrl: '', timestamp: iso(new Date(now - 19 * 3600e3)) },
         { reportId: 'R-DEMO5', type: 'client', title: 'Daily Shift Report (client)', site: 'Preston', date: day(-2), email: 'kim@demo.mrb', name: 'Kim Reyes', status: 'Sent',
-          reviewedBy: 'Mia (Owner)', reviewedAt: iso(new Date(now - 40 * 3600e3)), followUpClosed: 'Not applicable', sentBy: 'Mia (Owner)', sentAt: iso(new Date(now - 39 * 3600e3)), sentTo: 'facilities@client.example',
+          reviewedBy: 'Mia Santos', reviewedAt: iso(new Date(now - 40 * 3600e3)), followUpClosed: 'Not applicable', sentBy: 'Mia Santos', sentAt: iso(new Date(now - 39 * 3600e3)), sentTo: 'facilities@client.example',
           summary: 'Satisfactory · All scheduled tasks completed · No issues. All areas serviced as scheduled.', issues: 0, urgent: false, data: {}, docUrl: '', timestamp: iso(new Date(now - 42 * 3600e3)) },
       ];
       const sales = [
@@ -137,7 +152,7 @@
       try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
       if (!db) { db = seed(); save(); }
     }
-    const has = (...r) => user.roles.includes('owner') || r.some((x) => user.roles.includes(x));
+    const has = (...r) => isTop(user) || r.some((x) => user.roles.includes(x));
     const need = (...r) => { if (!has(...r)) throw new Error('Your role is not allowed to do that.'); };
     const mine = (j) => j.assignedEmails.split(/[,\s]+/).includes(user.email);
 
@@ -145,7 +160,7 @@
     function jobFor(id) {
       const job = db.jobs.find((j) => j.jobId === id);
       if (!job) throw new Error('Job not found.');
-      if (!has('scheduler') && !mine(job)) throw new Error('This job is not assigned to you.');
+      if (!has('admin') && !mine(job)) throw new Error('This job is not assigned to you.');
       return job;
     }
 
@@ -153,7 +168,7 @@
       me: () => user,
       load,
       saveJob({ job }) {
-        need('scheduler');
+        need('admin');
         if (!job.date || !job.clientName) throw new Error('A job needs a date and a client.');
         let clientId = job.clientId;
         if (!clientId) {
@@ -169,7 +184,7 @@
         return i >= 0 ? db.jobs[i] : db.jobs[db.jobs.length - 1];
       },
       setJobStatus({ jobId, status }) { const j = jobFor(jobId); j.status = status; save(); return j; },
-      saveClient({ client }) { need('scheduler', 'sales'); const c = Object.assign({ clientId: uid('C') }, client); db.clients.push(c); save(); return c; },
+      saveClient({ client }) { need('admin'); const c = Object.assign({ clientId: uid('C') }, client); db.clients.push(c); save(); return c; },
       clock(d) {
         const r = { logId: uid('T'), email: user.email, name: user.name, jobId: d.jobId || '', type: d.type, timestamp: iso(new Date()), lat: d.lat, lng: d.lng, accuracy: d.accuracy, address: d.address || '' };
         db.timelog.push(r); save(); return r;
@@ -219,7 +234,7 @@
         need('supervisor');
         const r = db.reports.find((x) => x.reportId === d.reportId);
         if (!r) throw new Error('Report not found.');
-        if (r.email === user.email && !user.roles.includes('owner')) throw new Error('Someone else must review your own report.');
+        if (r.email === user.email && !isTop(user)) throw new Error('Someone else must review your own report.');
         Object.assign(r, { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: user.name, reviewedAt: iso(new Date()), reviewNote: d.note || '',
           followUpClosed: ['Yes', 'No', 'Not applicable'].includes(d.followUpClosed) ? d.followUpClosed : 'Not applicable', closeOutRef: d.closeOutRef || '' });
         save(); return r;
@@ -264,7 +279,7 @@
         db.moves.push(m); save(); return { item: it, move: m };
       },
       saveSale({ sale }) {
-        need('sales');
+        need('admin');
         const i = db.sales.findIndex((x) => x.saleId === sale.saleId);
         const rec = Object.assign({}, sale, { amount: Number(sale.amount) || 0, name: user.name });
         if (i >= 0) db.sales[i] = rec; else db.sales.push(Object.assign(rec, { saleId: uid('$') }));
@@ -277,7 +292,7 @@
         save(); return { ok: true };
       },
       requestFeedback({ site, clientName, email }) {
-        need('supervisor', 'teamleader', 'scheduler');
+        need('supervisor', 'teamleader', 'admin');
         if (!site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email || '')) throw new Error('Enter the site and a valid client email.');
         const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         const rec = { token, site, clientName: clientName || '', clientEmail: email, requestedBy: user.name, requestedAt: new Date().toISOString(), rating: '', comment: '', request: '', submittedAt: '' };
@@ -299,7 +314,7 @@
         save(); return { ok: true };
       },
       saveStaff({ staff }) {
-        need('owner');
+        if (!user.roles.includes('superadmin')) throw new Error('Only a Super Admin can change the team.');
         const i = db.staff.findIndex((x) => x.email === staff.email);
         if (i >= 0) db.staff[i] = Object.assign(db.staff[i], staff); else db.staff.push(Object.assign({ active: true }, staff));
         save(); return staff;

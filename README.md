@@ -5,21 +5,23 @@
 
 | Role | Fills in | Sees |
 |---|---|---|
-| Owner / Manager | Any form | Everything: overview (site checks today, reports waiting for review, urgent issues, jobs, who is working, sales, low stock, work distribution), Team. Reviews reports and sends client reports. **Preview as…** shows the app exactly as any role sees it |
+| Super Admin | Any form | Everything an Executive sees, plus **Team** (add staff, set roles) and **Preview as…** to see the app exactly as any person or role sees it |
+| Executive | Any form | Like a manager: everything (overview, site checks, review queue, urgent issues, jobs, who is working, sales, low stock, work distribution). Reviews any report, including their own, and sends client reports |
+| Admin | — | Weekly schedule (calendar), creates and assigns jobs, clients, who is working, all site reports, photos and sign-offs, sales and payments, completed jobs not yet invoiced |
 | Site Supervisor | Supervisor Shift Report & Handover, Daily Shift Report (client), plus any Team Leader form | Site checks with a review queue, attendance, stock per site. Reviews Team Leader checks and client reports (not their own) and marks client reports as sent |
 | Team Leader | Daily Site Inspection (opening check / closing inspection), Stock Count & Replenishment, Cleaning Service Report | Site checks and stock per site |
-| Scheduler | — | Weekly schedule (calendar), creates and assigns jobs, who is working, all site reports, photos and sign-offs |
 | Cleaner | Cleaning Service Report | Their jobs, clock in/out with GPS, geotagged photos, customer sign-off, supplies used |
 | Restocker | Stock Count & Replenishment | Stock levels, shopping list, restocks, usage history |
-| Sales | — | Sales and payments, completed jobs not yet invoiced |
 
 **Report flow** (from the Mr. B templates): Team Leader → closing inspection and stock count · Site Supervisor → supervisor shift report and handover, then the client Daily Shift Report (one click fills it in from that day's inspection, shift report and stock) · Manager → **Reviewed by** (follow-up closed, close-out reference) → **Date sent** to the client. Reviews and sends are written into the Sheet and appended to the report's Google Doc.
+
+**Old role names.** Staff rows that still say owner, scheduler or sales are changed automatically to Super Admin and Admin the first time the new backend runs.
 
 **Several roles.** A person can have more than one role (for example Team Leader + Cleaner). They see every page and form those roles allow, and their Overview combines the parts each role needs. The owner can preview any person (all their roles together) or any single role.
 
 **Profile photos.** Click your name at the top right to add or change your photo. It is stored as a small square JPEG in the Staff sheet's Photo column.
 
-Everything is stored in the owner's Google account:
+Everything is stored in the Super Admin's Google account (the one that runs the backend):
 
 - **Google Sheet** "MRB Cleaning – Operations": Staff, Clients, Jobs, TimeLog, Photos, Signoffs, Reports, Inventory (per site), StockMoves and Sales tabs. You can download it as an Excel file at any time.
 - **In-app forms** replace the Google Forms and Word templates in the "Mr. B" Drive folder, with the same questions and answer choices:
@@ -75,7 +77,7 @@ Use the Google account that should own the business data (for example mrbcleanin
 2. Replace everything in `Code.gs` with the contents of [`apps-script/Code.gs`](apps-script/Code.gs).
 3. On line 21, paste your Client ID into `GOOGLE_CLIENT_ID`.
 4. Open **Project Settings (gear icon)** and tick **Show "appsscript.json"**. Back in the editor, replace that file's contents with [`apps-script/appsscript.json`](apps-script/appsscript.json).
-5. Choose **setup** in the function dropdown and click **Run**, then approve the permissions. The log shows the links to your new Sheet and Drive folder. You are added as the owner.
+5. Choose **setup** in the function dropdown and click **Run**, then approve the permissions. The log shows the links to your new Sheet and Drive folder. You are added as the Super Admin.
 6. Click **Deploy → New deployment**:
    - Set the type to **Web app**.
    - Set Execute as to **Me**.
@@ -102,4 +104,4 @@ Go to **Deploy → Manage deployments**, edit the deployment, set **Version** to
 ## Notes
 - Phones must allow **location** for the site. GPS needs the `https://` address, which GitHub Pages provides.
 - Staff can add the app to their home screen. In the browser menu, choose **Add to Home screen**.
-- Photos and reports stay private in the owner's Drive. Staff see their own photos in the app.
+- Photos and reports stay private in that account's Drive. Staff see their own photos in the app.

@@ -19,8 +19,12 @@
 
 const GOOGLE_CLIENT_ID = '1076884967475-0ik9thkqflien716rnek5pmr9hfc8j93.apps.googleusercontent.com';
 const TZ = 'Australia/Sydney';
-const ROLES = ['owner', 'scheduler', 'supervisor', 'teamleader', 'cleaner', 'restocker', 'sales'];
-// Who may submit each in-app form (owner always may). Matches the Mr. B folder:
+const ROLES = ['superadmin', 'executive', 'admin', 'supervisor', 'teamleader', 'cleaner', 'restocker'];
+// Super Admin and Executive may do everything; only a Super Admin manages the team and previews other roles.
+const TOP_ROLES = ['superadmin', 'executive'];
+// Older role names, read as the new ones.
+const OLD_ROLES = { owner: 'superadmin', manager: 'executive', scheduler: 'admin', sales: 'admin' };
+// Who may submit each in-app form (Super Admin and Executive always may). Matches the Mr. B folder:
 // Team Leaders do the daily inspection and stock count, the Site Supervisor does the
 // supervisor shift report and the client reports, and management reviews and sends.
 const FORM_ROLES = {
@@ -32,7 +36,7 @@ const FORM_ROLES = {
 };
 // Client-facing reports go through Prepared by -> Reviewed by -> Date sent.
 const CLIENT_FACING = ['client', 'service'];
-const REVIEW_ROLES = ['supervisor']; // owner always may
+const REVIEW_ROLES = ['supervisor']; // Super Admin and Executive always may
 
 const SHEETS = {
   Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo'],
@@ -105,9 +109,9 @@ function setup() {
 
   const me = Session.getEffectiveUser().getEmail().toLowerCase();
   if (!rows_('Staff').some(function (s) { return s.email === me; })) {
-    append_('Staff', { email: me, name: 'Owner', roles: 'owner', active: true, added: new Date() });
+    append_('Staff', { email: me, name: 'Super Admin', roles: 'superadmin', active: true, added: new Date() });
   }
-  Logger.log('Setup done.\nSheet: ' + ss.getUrl() + '\nDrive folder: ' + root.getUrl() + '\nOwner: ' + me);
+  Logger.log('Setup done.\nSheet: ' + ss.getUrl() + '\nDrive folder: ' + root.getUrl() + '\nSuper Admin: ' + me);
 }
 
 // Adds any new columns (from a newer version of this script) to an existing tab.
@@ -122,7 +126,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '5';
+const SCHEMA_VERSION = '6';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -132,6 +136,7 @@ function ensureSchema_() {
       if (sh.getLastRow() === 0) sh.appendRow(SHEETS[name]);
       addMissingColumns_(sh, SHEETS[name]);
     });
+    migrateRoles_();
     props.setProperty('SCHEMA_VERSION', SCHEMA_VERSION);
   });
 }
@@ -203,17 +208,32 @@ function authenticate_(token) {
   }
   const staff = rows_('Staff').filter(function (s) { return s.email === ident.email; })[0];
   if (!staff || !truthy_(staff.active)) {
-    throw new Error(ident.email + ' is not on the MRB staff list. Ask the owner to add you.');
+    throw new Error(ident.email + ' is not on the MRB staff list. Ask a Super Admin to add you.');
   }
   return { email: staff.email, name: staff.name || ident.googleName || staff.email, roles: parseRoles_(staff.roles) };
 }
 
 function parseRoles_(s) {
-  return String(s || '').toLowerCase().split(/[,;\s]+/).filter(function (r) { return ROLES.indexOf(r) >= 0; });
+  const out = [];
+  String(s || '').toLowerCase().replace(/super\s+admin/g, 'superadmin').replace(/team\s+leader/g, 'teamleader').split(/[,;\s+]+/).forEach(function (r) {
+    r = OLD_ROLES[r] || r;
+    if (ROLES.indexOf(r) >= 0 && out.indexOf(r) < 0) out.push(r);
+  });
+  return out;
 }
+function isTop_(u) { return TOP_ROLES.some(function (r) { return u.roles.indexOf(r) >= 0; }); }
 function has_(u) {
   const want = Array.prototype.slice.call(arguments, 1);
-  return u.roles.indexOf('owner') >= 0 || want.some(function (r) { return u.roles.indexOf(r) >= 0; });
+  return isTop_(u) || want.some(function (r) { return u.roles.indexOf(r) >= 0; });
+}
+// Rewrites old role names (owner, scheduler, sales) in the Staff tab once.
+function migrateRoles_() {
+  const sh = ss_().getSheetByName('Staff');
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(key_);
+  const c = head.indexOf('roles');
+  if (c < 0 || sh.getLastRow() < 2) return;
+  const rng = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1);
+  rng.setValues(rng.getValues().map(function (row) { return [row[0] === '' ? '' : parseRoles_(row[0]).join(', ')]; }));
 }
 function need_(u) {
   if (!has_.apply(null, arguments)) throw new Error('Your role is not allowed to do that.');
@@ -228,19 +248,19 @@ function load_(u) {
 
   const allJobs = rows_('Jobs');
   const mine = function (j) { return splitEmails_(j.assignedEmails).indexOf(u.email) >= 0; };
-  out.jobs = has_(u, 'scheduler', 'sales') ? allJobs : allJobs.filter(mine);
+  out.jobs = has_(u, 'admin') ? allJobs : allJobs.filter(mine);
   const jobIds = {};
   out.jobs.forEach(function (j) { jobIds[j.jobId] = true; });
 
-  out.clients = has_(u, 'scheduler', 'sales') ? rows_('Clients') : [];
-  out.timelog = has_(u, 'scheduler', 'supervisor', 'teamleader') ? rows_('TimeLog') : rows_('TimeLog').filter(function (t) { return t.email === u.email; });
-  out.photos = has_(u, 'scheduler') ? rows_('Photos') : rows_('Photos').filter(function (p) { return jobIds[p.jobId]; });
-  out.signoffs = has_(u, 'scheduler', 'sales') ? rows_('Signoffs') : rows_('Signoffs').filter(function (s) { return jobIds[s.jobId]; });
+  out.clients = has_(u, 'admin') ? rows_('Clients') : [];
+  out.timelog = has_(u, 'admin', 'supervisor', 'teamleader') ? rows_('TimeLog') : rows_('TimeLog').filter(function (t) { return t.email === u.email; });
+  out.photos = has_(u, 'admin') ? rows_('Photos') : rows_('Photos').filter(function (p) { return jobIds[p.jobId]; });
+  out.signoffs = has_(u, 'admin') ? rows_('Signoffs') : rows_('Signoffs').filter(function (s) { return jobIds[s.jobId]; });
   out.inventory = has_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor') ? rows_('Inventory') : [];
   out.moves = has_(u, 'restocker', 'teamleader', 'supervisor') ? rows_('StockMoves') : [];
-  out.sales = has_(u, 'sales') ? rows_('Sales') : [];
-  out.feedback = has_(u, 'scheduler', 'supervisor', 'teamleader') ? rows_('Feedback').map(function (f) { delete f.token; return f; }) : [];
-  out.reports = has_(u, 'scheduler', 'supervisor', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
+  out.sales = has_(u, 'admin') ? rows_('Sales') : [];
+  out.feedback = has_(u, 'admin', 'supervisor', 'teamleader') ? rows_('Feedback').map(function (f) { delete f.token; return f; }) : [];
+  out.reports = has_(u, 'admin', 'supervisor', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
   out.reports.forEach(function (r) {
     try { r.data = JSON.parse(r.data || '{}'); } catch (e) { r.data = {}; }
     r.urgent = truthy_(r.urgent);
@@ -259,7 +279,7 @@ function load_(u) {
 }
 
 function saveJob_(u, d) {
-  need_(u, 'scheduler');
+  need_(u, 'admin');
   const j = d.job || {};
   if (!j.date || !j.clientName) throw new Error('A job needs a date and a client.');
   if (j.status && JOB_STATUSES.indexOf(j.status) < 0) throw new Error('Unknown status.');
@@ -297,7 +317,7 @@ function setJobStatus_(u, d) {
   return withLock_(function () {
     const job = find_('Jobs', 'jobId', d.jobId);
     if (!job) throw new Error('Job not found.');
-    if (!has_(u, 'scheduler') && splitEmails_(job.assignedEmails).indexOf(u.email) < 0) throw new Error('This job is not assigned to you.');
+    if (!has_(u, 'admin') && splitEmails_(job.assignedEmails).indexOf(u.email) < 0) throw new Error('This job is not assigned to you.');
     const patch = { status: d.status, updated: new Date() };
     patch.calendarEventId = syncCalendar_(Object.assign({}, job, patch));
     return cleanRow_(update_('Jobs', 'jobId', d.jobId, patch));
@@ -305,7 +325,7 @@ function setJobStatus_(u, d) {
 }
 
 function saveClient_(u, d) {
-  need_(u, 'scheduler', 'sales');
+  need_(u, 'admin');
   const c = d.client || {};
   if (!c.name) throw new Error('Client name is required.');
   return withLock_(function () {
@@ -417,7 +437,7 @@ function moveStock_(u, d) {
 }
 
 function saveSale_(u, d) {
-  need_(u, 'sales');
+  need_(u, 'admin');
   const s = d.sale || {};
   if (!s.date || !s.clientName) throw new Error('A sale needs a date and a client.');
   return withLock_(function () {
@@ -448,7 +468,7 @@ const FEEDBACK_PAGE = 'https://lemonaidexxx.github.io/mrbcleaningservices/feedba
 
 // Emails the client a one-time link to a short form with 1–5 stars. d = { site, email, clientName, reportId }
 function requestFeedback_(u, d) {
-  need_(u, 'supervisor', 'teamleader', 'scheduler');
+  need_(u, 'supervisor', 'teamleader', 'admin');
   const email = String(d.email || '').trim().toLowerCase();
   if (!d.site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter the site and a valid client email.');
   const rec = newFeedback_(u, d.site, email, d.clientName, d.reportId);
@@ -555,13 +575,13 @@ function authorizeEmail() {
 }
 
 function saveStaff_(u, d) {
-  need_(u, 'owner');
+  if (u.roles.indexOf('superadmin') < 0) throw new Error('Only a Super Admin can change the team.');
   const s = d.staff || {};
   const email = String(s.email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid Google email.');
   const roles = (Array.isArray(s.roles) ? s.roles : parseRoles_(s.roles)).filter(function (r) { return ROLES.indexOf(r) >= 0; });
   if (!roles.length) throw new Error('Pick at least one role.');
-  if (email === u.email && (roles.indexOf('owner') < 0 || s.active === false)) throw new Error('You cannot remove your own owner access.');
+  if (email === u.email && (roles.indexOf('superadmin') < 0 || s.active === false)) throw new Error('You cannot remove your own Super Admin access.');
   return withLock_(function () {
     const rec = { name: s.name || email, roles: roles.join(', '), phone: s.phone || '', active: s.active !== false };
     if (find_('Staff', 'email', email)) update_('Staff', 'email', email, rec);
@@ -616,7 +636,7 @@ function reviewReport_(u, d) {
   need_.apply(null, [u].concat(REVIEW_ROLES));
   const r = find_('Reports', 'reportId', d.reportId);
   if (!r) throw new Error('Report not found.');
-  if (r.email === u.email && u.roles.indexOf('owner') < 0) throw new Error('Someone else must review your own report.');
+  if (r.email === u.email && !isTop_(u)) throw new Error('Someone else must review your own report.');
   const fu = ['Yes', 'No', 'Not applicable'].indexOf(d.followUpClosed) >= 0 ? d.followUpClosed : 'Not applicable';
   const patch = { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: u.name, reviewedAt: new Date(),
     reviewNote: String(d.note || '').slice(0, 1000), followUpClosed: fu, closeOutRef: String(d.closeOutRef || '').slice(0, 200) };
@@ -904,7 +924,7 @@ function cleanRow_(o) {
 function jobForWorker_(u, jobId) {
   const job = find_('Jobs', 'jobId', jobId);
   if (!job) throw new Error('Job not found.');
-  if (!has_(u, 'scheduler') && splitEmails_(job.assignedEmails).indexOf(u.email) < 0) throw new Error('This job is not assigned to you.');
+  if (!has_(u, 'admin') && splitEmails_(job.assignedEmails).indexOf(u.email) < 0) throw new Error('This job is not assigned to you.');
   return job;
 }
 function subfolder_(propKey, name) {
