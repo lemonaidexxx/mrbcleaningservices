@@ -61,6 +61,11 @@
   const PHOTO_REL = ['Incident or hazard', 'Client request', 'Cleaning task', 'Handover item', 'Maintenance request', 'None'];
 
   // An inventory row matches a stock item by its current or its old name.
+  // Ready-made phrases for the Cleaning Service Report's Concerns table.
+  const CONCERN_ISSUES = ['Stain could not be fully removed', 'Damage found before cleaning', 'Area locked, no access', 'Bins overflowing on arrival', 'Heavy spill or mess left by occupants', 'Fixture broken or leaking', 'Supplies low or out of stock', 'Task not finished in the time allowed'];
+  const CONCERN_ACTIONS = ['Spot treated, stain remains', 'Photographed and reported', 'Area cordoned off', 'Cleaned as far as possible', 'Reported to site contact', 'Supplies replaced', 'Left for next visit', 'No action possible'];
+  const CONCERN_NEXT = ['Client to arrange repair', 'Return on next visit', 'Book a deep clean', 'Order replacement supplies', 'Supervisor to inspect', 'Send quote to client', 'No further action'];
+
   const sameItem = (name, it) => [it.item, it.was].filter(Boolean).some((n) => n.toLowerCase() === String(name || '').toLowerCase());
 
   const isNone = (s) => !String(s || '').trim() || /^none\.?$/i.test(String(s).trim());
@@ -276,7 +281,10 @@
         ] },
         { title: 'Concerns / Damage / Outstanding Work', fields: [
           { id: 'concerns', type: 'table', label: 'Concerns', rows: 0, addLabel: 'Add concern', columns: [
-            { id: 'issue', label: 'Issue or concern' }, { id: 'action', label: 'Action taken' }, { id: 'owner', label: 'Owner / next step' }] },
+            { id: 'issue', label: 'Issue or concern', type: 'textarea', wide: true, list: CONCERN_ISSUES, pickMode: 'append' },
+            { id: 'action', label: 'Action taken', type: 'textarea', wide: true, list: CONCERN_ACTIONS, pickMode: 'append' },
+            { id: 'owner', label: 'Owner (who follows it up)', type: 'pickAdd', staff: true, options: ['Client', 'Site contact', 'Building manager', 'Supervisor', 'MRB office'] },
+            { id: 'next', label: 'Next step', wide: true, list: CONCERN_NEXT, pickMode: 'append' }] },
         ] },
         { title: 'Service Confirmation', note: 'Reviewed by and Date sent are added when a supervisor or manager reviews the report and sends it to the client.', fields: [
           { id: 'preparedBy', type: 'text', label: 'Prepared by', default: 'me', readonly: true },
@@ -565,15 +573,16 @@
     if (c.type === 'staffSelect') return selectHtml(col, [...new Set((st.ctx.fieldStaffNames || st.ctx.staffNames)())].sort(), v, 'Select…');
     if (c.type === 'pickAdd') {
       const key = f.id + '.' + c.id;
-      const list = [...new Set(c.options.concat(customOpts(key)))];
+      const staff = c.staff ? [...new Set((st.ctx.fieldStaffNames || st.ctx.staffNames)())].sort() : [];
+      const list = [...new Set(staff.concat(c.options, customOpts(key)))];
       return selectHtml(`${col} data-opts="${esc(key)}"`, list, v, 'Select…').replace('</select>', '<option value="__add">+ Add new…</option></select>');
     }
     if (c.type === 'staff') return `<input ${col} list="dl_staff" value="${esc(v)}">`;
     if (c.type === 'stockItem') return `<input ${col} list="dl_stock" value="${esc(v)}"><datalist id="dl_stock">${STOCK_ITEMS.map((n) => `<option>${esc(n.item)}</option>`).join('')}</datalist>`;
     if (c.type === 'time') return `<span class="tnow"><input ${col} type="time" value="${esc(v)}"><button type="button" class="btn xs ghost" data-now>Now</button></span>`;
     if (c.type === 'initial') return `<span class="tnow"><input ${col} readonly class="ro" value="${esc(v)}" placeholder="Not signed off"><button type="button" class="btn xs ${v ? 'ghost' : ''}" data-initial>${v ? 'Undo' : 'Sign off'}</button></span>`;
-    if (c.type === 'textarea') return `<textarea ${col} rows="2">${esc(v)}</textarea>`;
-    if (c.list) return pickBox(`<input ${col} value="${esc(v)}">`, c.list, 'replace');
+    if (c.type === 'textarea') return c.list ? pickBox(`<textarea ${col} rows="2" placeholder="Tap ▾ or type">${esc(v)}</textarea>`, c.list, c.pickMode) : `<textarea ${col} rows="2">${esc(v)}</textarea>`;
+    if (c.list) return pickBox(`<input ${col} value="${esc(v)}" placeholder="Tap ▾ or type">`, c.list, c.pickMode || 'replace');
     return `<input ${col} type="${c.type || 'text'}" value="${esc(v)}" ${c.type === 'number' ? 'min="0" inputmode="numeric"' : ''} ${c.readonly ? 'readonly class="ro"' : ''}>`;
   }
   function rowHtml(f, r, st) {
