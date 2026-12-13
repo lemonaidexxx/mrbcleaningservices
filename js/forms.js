@@ -475,7 +475,7 @@
       }
       case 'photos':
         return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>${hint}
-          <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">Take photo</button></div>`;
+          <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">Take geotagged photo</button></div>`;
       case 'pairs':
         return `<div class="fpairs" data-field="${f.id}"><div data-pairs="${f.id}"></div>${f.required ? '<small>At least one before and after photo is required.</small>' : ''}
           <button type="button" class="btn sm ghost" data-addpair="${f.id}">+ Add before/after pair</button></div>`;
@@ -622,22 +622,19 @@
 
   // Opens the camera, stamps the photo with GPS/address/time/staff/device and uploads it straight away.
   function snap(st, kind, caption, done) {
-    const input = document.createElement('input');
-    input.type = 'file'; input.accept = 'image/*'; input.capture = 'environment';
-    input.addEventListener('change', () => {
-      const file = input.files[0];
-      if (!file) return;
-      st.ctx.run('Stamping and uploading photo…', async () => {
-        const site = siteOf(st);
-        const [pos, dev] = await Promise.all([position(), Field.deviceInfo()]);
-        const shot = await Field.stampPhoto(file, { ...pos, time: new Date(), staff: st.ctx.me.name, caption: [kind, caption].filter(Boolean).join(' · '), device: dev.summary, jobLabel: [site, st.def.title].filter(Boolean).join(' · ') });
-        const rec = await API.call('uploadPhoto', { jobId: st.reportId, kind, site, formTitle: st.def.title, image: shot.base64, sha256: shot.sha256, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, caption, device: dev });
-        rec.preview = shot.dataUrl;
-        st.ctx.addPhoto(rec);
-        done(rec);
-      });
+    st.ctx.run('Taking photo…', async () => {
+      const site = siteOf(st);
+      const where = Promise.all([position(), Field.deviceInfo()]); // find the location while the camera is open
+      where.catch(() => {});
+      const blob = await Field.camera([st.def.title, kind].filter(Boolean).join(' · '));
+      if (!blob) return;
+      const [pos, dev] = await where;
+      const shot = await Field.stampPhoto(blob, { ...pos, time: new Date(), staff: st.ctx.me.name, caption: [kind, caption].filter(Boolean).join(' · '), device: dev.summary, jobLabel: [site, st.def.title].filter(Boolean).join(' · ') });
+      const rec = await API.call('uploadPhoto', { jobId: st.reportId, kind, site, formTitle: st.def.title, image: shot.base64, sha256: shot.sha256, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, caption, device: dev });
+      rec.preview = shot.dataUrl;
+      st.ctx.addPhoto(rec);
+      done(rec);
     });
-    input.click();
   }
 
   /* --------------------------------------------------------- collect + submit */

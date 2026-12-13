@@ -645,7 +645,7 @@
     return `<ul class="list">${list.map((r) => `<li><span class="avatar sm ${r.urgent ? 'bad' : r.issues ? 'warn' : 'ok'}">${r.urgent ? '!' : r.issues ? r.issues : '✓'}</span>
       <div><button class="link-btn strong" data-act="open-report" data-id="${esc(r.reportId)}">${esc(r.title)} · ${esc(r.site)}</button>
       <span class="pill ${{ Sent: 'st-done', Reviewed: 'st-prog', 'Awaiting review': 'warn' }[reviewState(r)] || ''}">${esc(reviewState(r))}</span>
-      <small>${esc(niceDate(r.date))} · ${esc(r.name)}${r.reviewedBy ? ' · reviewed by ' + esc(r.reviewedBy) : ''}${r.docUrl ? ` · <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a>` : ''}</small>
+      <small>${esc(niceDate(r.date))} · ${esc(r.name)}${r.reviewedBy ? ' · reviewed by ' + esc(r.reviewedBy) : ''}${r.pdfUrl ? ` · <a href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">PDF</a>` : ''}${r.docUrl ? ` · <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a>` : ''}</small>
       <small class="muted">${esc(r.summary)}</small></div></li>`).join('')}</ul>`;
   }
   function valueHtml(f, v) {
@@ -688,7 +688,7 @@
       </div></section>`;
     modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''} · <span class="pill">${esc(reviewState(r))}</span></p>
       <p>${esc(r.summary)}</p>
-      ${r.docUrl ? `<p><a class="btn" href="${esc(r.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a></p>` : ''}
+      ${r.pdfUrl || r.docUrl ? `<p class="row">${r.pdfUrl ? `<a class="btn" href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">Open PDF</a>` : ''}${r.docUrl ? `<a class="btn ghost" href="${esc(r.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a>` : ''}</p>` : ''}
       ${review}
       ${body || '<p class="muted">Sample report (no details in demo data).</p>'}
       ${r.address ? `<p class="small muted">Submitted at ${esc(r.address)} (${esc(r.lat)}, ${esc(r.lng)})</p>` : ''}`, { wide: true });
@@ -720,7 +720,7 @@
     const m = modal('Send to client · ' + r.title, `<form class="form">
       <p class="muted">${esc(r.site)} · ${esc(niceDate(r.date))} · reviewed by ${esc(r.reviewedBy)}</p>
       <label>Client email<input name="sentTo" type="email" value="${esc(client ? client.email : '')}" placeholder="name@client.com.au"></label>
-      ${r.docUrl ? `<p class="small">Share the <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a> with the client, or download it as PDF (File → Download) and attach it to your email.</p>` : ''}
+      ${r.docUrl ? `<p class="small">${r.pdfUrl ? `Attach the <a href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">PDF</a> to your email (open it, then download), or share the` : 'Share the'} <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a> with the client.</p>` : ''}
       <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button>
         <button type="button" class="btn ghost" data-act="mailto" data-id="${esc(id)}">Open email draft</button><button class="btn ok">Mark as sent</button></div></form>`);
     m.querySelector('form').addEventListener('submit', (e) => {
@@ -736,7 +736,7 @@
   function mailtoReport(id) {
     const r = S.data.reports.find((x) => x.reportId === id);
     const to = ($('[name=sentTo]') || {}).value || '';
-    const body = `Hello,\n\nPlease find the ${r.title} for ${r.site} on ${niceDate(r.date)}.\n\n${r.summary}\n\n${r.docUrl ? 'Report: ' + r.docUrl + '\n\n' : ''}Kind regards,\n${me().name}\n${cfg.BUSINESS.name}\n${cfg.BUSINESS.phone}`;
+    const body = `Hello,\n\nPlease find the ${r.title} for ${r.site} on ${niceDate(r.date)}.\n\n${r.summary}\n\n${r.pdfUrl ? 'Report (PDF): ' + r.pdfUrl + '\n\n' : r.docUrl ? 'Report: ' + r.docUrl + '\n\n' : ''}Kind regards,\n${me().name}\n${cfg.BUSINESS.name}\n${cfg.BUSINESS.phone}`;
     window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`${r.title} – ${r.site} – ${r.date}`)}&body=${encodeURIComponent(body)}`;
   }
   function openForm(type) {
@@ -765,7 +765,7 @@
         if (rec.type === 'stock') startSession(); // reload stock levels from the server
         else render();
         toast(`${rec.title} submitted`);
-        if (rec.docUrl) modal('Report saved', `<p>The report was saved and a Google Doc was created.</p><p><a class="btn" href="${esc(rec.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a></p>`);
+        if (rec.docUrl) modal('Report saved', `<p>The report was saved as a Google Doc and a PDF.</p><p class="row">${rec.pdfUrl ? `<a class="btn" href="${esc(rec.pdfUrl)}" target="_blank" rel="noopener">Open PDF</a>` : ''}<a class="btn ghost" href="${esc(rec.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a></p>`);
       },
     });
   }
@@ -891,30 +891,28 @@
     const m = modal('Geotagged photo', `<div class="form">
       <p class="muted">The photo gets a bar with the address, GPS, accuracy, date and time, your name and this device. You'll see it before it's saved.</p>
       <label>Caption (optional)<input id="ph-caption" placeholder="e.g. Kitchen before, Bathroom after"></label>
-      <input type="file" id="ph-file" accept="image/*" capture="environment" hidden>
       <div class="form-actions"><button class="btn" id="ph-open">Open camera</button></div>
       <div id="ph-preview"></div></div>`, { noFocus: true });
-    const input = m.querySelector('#ph-file');
-    m.querySelector('#ph-open').addEventListener('click', () => input.click());
-    input.addEventListener('change', () => {
-      const file = input.files[0];
-      if (!file) return;
-      run('Getting location and stamping photo…', async () => {
-        const [pos, dev] = await Promise.all([Field.locate(), Field.deviceInfo()]);
+    const take = () => run('Taking photo…', async () => {
+        const where = Promise.all([Field.locate(), Field.deviceInfo()]); // find the location while the camera is open
+        where.catch(() => {});
+        const blob = await Field.camera('Geotagged photo' + (job ? ' · ' + job.clientName : ''));
+        if (!blob) return;
+        const [pos, dev] = await where;
         const caption = m.querySelector('#ph-caption').value.trim();
-        const shot = await Field.stampPhoto(file, { ...pos, time: new Date(), staff: me().name, caption, device: dev.summary, jobLabel: job ? job.clientName : '' });
+        const shot = await Field.stampPhoto(blob, { ...pos, time: new Date(), staff: me().name, caption, device: dev.summary, jobLabel: job ? job.clientName : '' });
         m.querySelector('#ph-preview').innerHTML = `<img class="stamp-preview" src="${shot.dataUrl}" alt="Stamped photo preview">
           <p class="small muted">SHA-256 <code>${shot.sha256}</code></p>
           <div class="form-actions"><button class="btn ghost" id="ph-retake">Retake</button><button class="btn ok" id="ph-save">Save photo</button></div>`;
-        m.querySelector('#ph-retake').onclick = () => { input.value = ''; input.click(); };
+        m.querySelector('#ph-retake').onclick = take;
         m.querySelector('#ph-save').onclick = () => run('Uploading photo…', async () => {
           const rec = await API.call('uploadPhoto', { jobId, image: shot.base64, sha256: shot.sha256, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, caption, device: dev });
           if (!rec.preview) rec.preview = shot.dataUrl;
           S.data.photos.push(rec);
           closeModal(); toast('Photo saved'); render();
         });
-      });
     });
+    m.querySelector('#ph-open').addEventListener('click', take);
   }
 
   function signoffFlow(jobId) {

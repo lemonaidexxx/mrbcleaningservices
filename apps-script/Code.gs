@@ -44,7 +44,7 @@ const SHEETS = {
                'Sha256', 'HashMatches', 'DriveUrl', 'FileId', 'Device'],
   Reports:    ['ReportId', 'Type', 'Title', 'Site', 'Date', 'Email', 'Name', 'Summary', 'Issues', 'Urgent', 'Data',
                'PhotoIds', 'DocUrl', 'SignatureUrl', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Device',
-               'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo'],
+               'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo', 'PdfUrl'],
   Signoffs:   ['SignoffId', 'JobId', 'SignerName', 'SignerRole', 'StaffEmail', 'StaffName', 'Timestamp', 'Lat', 'Lng',
                'Accuracy', 'Address', 'Comments', 'Rating', 'Sha256', 'SignatureUrl', 'ReportDocUrl', 'Device'],
   Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated'],
@@ -121,7 +121,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '3';
+const SCHEMA_VERSION = '4';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -472,7 +472,10 @@ function submitReport_(u, d) {
     photoIds: (d.photoIds || []).join(', '), docUrl: '', signatureUrl: sigFile ? sigFile.getUrl() : '', timestamp: new Date(),
     lat: num_(d.lat), lng: num_(d.lng), accuracy: num_(d.accuracy), address: d.address || '', device: d.device || {}, status: 'Submitted',
   };
-  if (d.makeDoc) rec.docUrl = buildReportDoc_(rec, d.printable || [], sigFile);
+  if (d.makeDoc) {
+    rec.docUrl = buildReportDoc_(rec, d.printable || [], sigFile);
+    rec.pdfUrl = savePdf_(rec.docUrl, '');
+  }
 
   return withLock_(function () {
     append_('Reports', rec);
@@ -498,6 +501,7 @@ function reviewReport_(u, d) {
   if (r.docUrl) appendToDoc_(r.docUrl, 'Manager Review', [['Reviewed by', u.name],
     ['Review date', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')], ['Follow up closed', fu],
     ['Close out reference', patch.closeOutRef || '—'], ['Review note', patch.reviewNote || '—']]);
+  if (r.docUrl) patch.pdfUrl = savePdf_(r.docUrl, r.pdfUrl) || r.pdfUrl || '';
   return withLock_(function () { return reportOut_(update_('Reports', 'reportId', d.reportId, patch)); });
 }
 
@@ -511,6 +515,7 @@ function markReportSent_(u, d) {
   const patch = { status: 'Sent', sentBy: u.name, sentAt: new Date(), sentTo: String(d.sentTo || '').slice(0, 200) };
   if (r.docUrl) appendToDoc_(r.docUrl, 'Report Sent', [['Date sent', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')],
     ['Sent by', u.name], ['Sent to', patch.sentTo || '—']]);
+  if (r.docUrl) patch.pdfUrl = savePdf_(r.docUrl, r.pdfUrl) || r.pdfUrl || '';
   return withLock_(function () { return reportOut_(update_('Reports', 'reportId', d.reportId, patch)); });
 }
 
@@ -520,6 +525,21 @@ function reportOut_(r) {
   o.urgent = truthy_(o.urgent);
   delete o.device;
   return o;
+}
+
+// Saves a PDF of the report's Google Doc in the same folder, replacing the previous PDF.
+// Returns the PDF's URL, or '' if the Doc could not be read.
+function savePdf_(docUrl, oldPdfUrl) {
+  try {
+    const docFile = DriveApp.getFileById(DocumentApp.openByUrl(docUrl).getId());
+    const folder = docFile.getParents().hasNext() ? docFile.getParents().next() : DriveApp.getRootFolder();
+    const pdf = folder.createFile(docFile.getAs('application/pdf').setName(docFile.getName() + '.pdf'));
+    const oldId = (String(oldPdfUrl || '').match(/[-\w]{25,}/) || [])[0];
+    if (oldId && oldId !== pdf.getId()) { try { DriveApp.getFileById(oldId).setTrashed(true); } catch (e) { /* already gone */ } }
+    return pdf.getUrl();
+  } catch (e) {
+    return '';
+  }
 }
 
 function appendToDoc_(url, heading, rows) {
@@ -605,6 +625,7 @@ function buildReportDoc_(rec, printable, sigFile) {
   }
   body.appendParagraph('Submitted ' + Utilities.formatDate(new Date(), TZ, 'd MMM yyyy HH:mm z') + ' at ' + (rec.address || '') +
     ' (' + rec.lat + ', ' + rec.lng + ' ±' + rec.accuracy + ' m) · device ' + ((rec.device && rec.device.summary) || '')).setFontSize(8).setItalic(true);
+  try { body.editAsText().setFontFamily('Manrope'); } catch (e) { /* keep the Docs default font */ }
   doc.saveAndClose();
   const folder = subfolder_('REPORTS_FOLDER_ID', rec.site);
   DriveApp.getFileById(doc.getId()).moveTo(folder);

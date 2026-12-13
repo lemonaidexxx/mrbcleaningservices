@@ -95,6 +95,70 @@
     return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not read that photo.')); i.src = URL.createObjectURL(file); });
   }
 
+
+  // Live camera only. There is no file picker, so every geotagged photo is taken
+  // right now, on this device. Resolves with a JPEG Blob, or null if cancelled.
+  function camera(title) {
+    return new Promise((resolve, reject) => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        reject(new Error('This browser cannot open the camera. Open the app in Chrome or Safari on your phone.'));
+        return;
+      }
+      let facing = 'environment', stream = null, done = false;
+      const wrap = document.createElement('div');
+      wrap.className = 'cam';
+      wrap.setAttribute('role', 'dialog');
+      wrap.setAttribute('aria-modal', 'true');
+      wrap.setAttribute('aria-label', 'Camera');
+      wrap.innerHTML = '<div class="cam-top"><strong></strong><small>Photos are taken with the camera only, then stamped with location and time.</small></div>' +
+        '<div class="cam-view"><video playsinline autoplay muted></video><p class="cam-wait">Starting camera…</p></div>' +
+        '<div class="cam-bar"><button type="button" class="btn ghost cam-cancel">Cancel</button>' +
+        '<button type="button" class="cam-shoot" aria-label="Take photo"></button>' +
+        '<button type="button" class="btn ghost cam-flip">Switch camera</button></div>';
+      wrap.querySelector('.cam-top strong').textContent = title || 'Take photo';
+      document.body.appendChild(wrap);
+      const video = wrap.querySelector('video');
+      const stop = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; };
+      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); finish(null); } };
+      document.addEventListener('keydown', onKey, true);
+      function finish(blob, err) {
+        if (done) return;
+        done = true; stop(); wrap.remove();
+        document.removeEventListener('keydown', onKey, true);
+        if (err) reject(err); else resolve(blob);
+      }
+      async function start() {
+        stop();
+        wrap.classList.remove('live');
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+        } catch (e) {
+          const blocked = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+          finish(null, new Error(blocked ? 'Camera access is blocked. Allow the camera for this site in your browser settings, then try again.' : 'No camera was found on this device. Use a phone or tablet with a camera.'));
+          return;
+        }
+        if (done) { stop(); return; }
+        video.srcObject = stream;
+        try { await video.play(); } catch (e) { /* autoplay is muted, so this rarely fails */ }
+        wrap.classList.add('live');
+        try {
+          const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+          wrap.querySelector('.cam-flip').hidden = cams.length < 2;
+        } catch (e) { /* keep the switch button */ }
+      }
+      wrap.querySelector('.cam-cancel').onclick = () => finish(null);
+      wrap.querySelector('.cam-flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; start(); };
+      wrap.querySelector('.cam-shoot').onclick = () => {
+        if (!video.videoWidth) return;
+        const c = document.createElement('canvas');
+        c.width = video.videoWidth; c.height = video.videoHeight;
+        c.getContext('2d').drawImage(video, 0, 0);
+        c.toBlob((b) => finish(b), 'image/jpeg', 0.92);
+      };
+      start();
+    });
+  }
+
   // Draws the photo with a geotag bar along the bottom. Returns { blob, base64, sha256, dataUrl }.
   async function stampPhoto(file, m) {
     const img = await loadImage(file);
@@ -186,5 +250,5 @@
     };
   }
 
-  window.Field = { deviceInfo, getPosition, locate, sha256, stampPhoto, signaturePad, timeWithOffset };
+  window.Field = { camera, deviceInfo, getPosition, locate, sha256, stampPhoto, signaturePad, timeWithOffset };
 })();

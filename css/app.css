@@ -555,3 +555,19 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
 }
 .kpi { min-width: 0; }
 @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* live camera (no file picker) */
+.cam { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-rows: auto 1fr auto; background: #0b0b0c; color: #fff; }
+.cam-top { padding: .8rem 1rem; display: grid; gap: .1rem; }
+.cam-top small { color: #a1a1aa; }
+.cam-view { position: relative; min-height: 0; overflow: hidden; display: grid; place-items: center; }
+.cam-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.cam-wait { position: absolute; color: #a1a1aa; margin: 0; }
+.cam.live .cam-wait { display: none; }
+.cam-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+.cam-bar .cam-cancel { justify-self: start; }
+.cam-bar .cam-flip { justify-self: end; }
+.cam-bar .btn.ghost { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .25); }
+.cam-shoot { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff; background: #fff; box-shadow: inset 0 0 0 4px #0b0b0c; cursor: pointer; }
+.cam-shoot:active { transform: scale(.94); }
+.cam:not(.live) .cam-shoot { opacity: .4; }
