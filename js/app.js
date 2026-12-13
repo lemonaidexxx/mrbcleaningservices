@@ -1,0 +1,728 @@
+// MRB Cleaning & Services — staff web app (role dashboards).
+(function () {
+  const cfg = window.MRB_CONFIG;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const app = $('#app');
+  const S = { data: null, view: null, jobId: null, weekStart: monday(new Date()), busy: false };
+
+  /* ---------------------------------------------------------------- utils */
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  const money = (n) => new Intl.NumberFormat(cfg.LOCALE, { style: 'currency', currency: cfg.CURRENCY, maximumFractionDigits: 0 }).format(Number(n) || 0);
+  const ymd = (d) => d.toLocaleDateString('en-CA');
+  const today = () => ymd(new Date());
+  function monday(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+  function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  const parseYmd = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+  const niceDate = (s) => parseYmd(s).toLocaleDateString(cfg.LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+  const niceTime = (iso) => new Date(iso).toLocaleString(cfg.LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const hoursOf = (j) => { if (!j.start || !j.end) return 0; const [a, b] = j.start.split(':').map(Number); const [c, d] = j.end.split(':').map(Number); return Math.max(0, (c * 60 + d - a * 60 - b) / 60); };
+  const emails = (j) => String(j.assignedEmails || '').split(/[,;\s]+/).filter(Boolean);
+  const staffName = (e) => { const s = (S.data.staff || []).find((x) => x.email === e); return s ? s.name : e; };
+  const initials = (n) => String(n).replace(/\(.*?\)/g, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  const statusClass = (s) => ({ Scheduled: 'st-sched', 'In progress': 'st-prog', Completed: 'st-done', Cancelled: 'st-cancel' }[s] || '');
+  const me = () => S.data.user;
+  const has = (...r) => me().roles.includes('owner') || r.some((x) => me().roles.includes(x));
+  const isOwner = () => me().roles.includes('owner');
+
+  function toast(msg, bad) {
+    const t = document.createElement('div');
+    t.className = 'toast' + (bad ? ' bad' : '');
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.classList.add('show'), 10);
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, bad ? 6000 : 3000);
+  }
+  async function run(label, fn) {
+    if (S.busy) return;
+    S.busy = true;
+    document.body.classList.add('busy');
+    const b = $('#busy-label'); if (b) b.textContent = label || 'Working…';
+    try { return await fn(); } catch (e) {
+      toast(e.message || String(e), true);
+      if (/sign in/i.test(e.message || '')) signOut();
+    } finally { S.busy = false; document.body.classList.remove('busy'); }
+  }
+  function modal(title, body, opts) {
+    closeModal();
+    const m = document.createElement('div');
+    m.className = 'modal-wrap';
+    m.innerHTML = `<div class="modal ${opts && opts.wide ? 'wide' : ''} ${opts && opts.full ? 'full' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+      <div class="modal-body">${body}</div></div>`;
+    m.addEventListener('click', (e) => { if (e.target === m) closeModal(); });
+    document.body.appendChild(m);
+    const f = m.querySelector('input,select,textarea'); if (f && !(opts && opts.noFocus)) f.focus();
+    return m;
+  }
+  function closeModal() { document.querySelectorAll('.modal-wrap').forEach((m) => m.remove()); }
+  function formData(form) {
+    const o = {};
+    new FormData(form).forEach((v, k) => { if (o[k] !== undefined) o[k] = [].concat(o[k], v); else o[k] = v; });
+    return o;
+  }
+
+  /* ------------------------------------------------------------ sign in */
+  function showLogin(msg) {
+    const demo = API.DEMO;
+    app.innerHTML = `<div class="login">
+      <div class="login-card">
+        <img src="assets/logo.png" alt="MRB Cleaning & Services logo" class="login-logo">
+        <h1>Staff portal</h1>
+        <p class="muted">${esc(cfg.BUSINESS.name)}</p>
+        ${msg ? `<p class="alert">${esc(msg)}</p>` : ''}
+        ${demo ? `<div class="demo-note"><strong>Demo mode.</strong> The app isn't connected to Google yet, so it uses sample data saved only in this browser. Pick a person to see their dashboard.</div>
+          <div class="demo-people">${API.Demo.people().map((p) => `<button class="person" data-act="demo-login" data-email="${esc(p.email)}">
+            <span class="avatar">${esc(initials(p.name))}</span><span><strong>${esc(p.name)}</strong><small>${esc(p.roles.join(', '))}</small></span></button>`).join('')}</div>
+          <button class="link-btn" data-act="demo-reset">Reset demo data</button>`
+        : `<p>Sign in with the Google account the owner added to the staff list.</p><div id="gsi-btn" class="gsi"></div>`}
+        <p class="small muted"><a href="index.html">← Back to website</a></p>
+      </div></div>`;
+    if (!demo) initGoogle();
+  }
+
+  function initGoogle() {
+    const go = () => {
+      google.accounts.id.initialize({ client_id: cfg.GOOGLE_CLIENT_ID, callback: (r) => startSession(r.credential), auto_select: true, cancel_on_tap_outside: false });
+      google.accounts.id.renderButton($('#gsi-btn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with' });
+      google.accounts.id.prompt();
+    };
+    if (window.google && google.accounts) return go();
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = go;
+    document.head.appendChild(s);
+  }
+
+  function tokenValid(t) {
+    try { const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return p.exp * 1000 > Date.now() + 60000; } catch (e) { return false; }
+  }
+
+  async function startSession(credential) {
+    if (credential) { API.setToken(credential); sessionStorage.setItem('mrb_token', credential); }
+    await run('Loading…', async () => {
+      S.data = await API.call('load');
+      S.view = S.view || defaultView();
+      render();
+    });
+    if (!S.data) showLogin();
+  }
+
+  function signOut() {
+    sessionStorage.removeItem('mrb_token');
+    API.setToken(null);
+    S.data = null; S.view = null;
+    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+    showLogin();
+  }
+
+  /* --------------------------------------------------------------- shell */
+  const TABS = [
+    { id: 'overview', label: 'Overview', icon: '◎', ok: () => isOwner() },
+    { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'scheduler') },
+    { id: 'schedule', label: 'Schedule', icon: '▦', ok: () => has('scheduler') },
+    { id: 'myjobs', label: 'My jobs', icon: '✓', ok: () => me().roles.includes('cleaner') || S.data.jobs.some((j) => emails(j).includes(me().email)) },
+    { id: 'stock', label: 'Stock', icon: '▤', ok: () => has('restocker', 'teamleader') },
+    { id: 'sales', label: 'Sales', icon: '$', ok: () => has('sales') },
+    { id: 'records', label: 'Photos & sign-offs', icon: '◉', ok: () => has('scheduler') },
+    { id: 'team', label: 'Team', icon: '☺', ok: () => isOwner() },
+  ];
+  const tabs = () => TABS.filter((t) => t.ok());
+  const defaultView = () => (tabs()[0] || { id: 'myjobs' }).id;
+
+  function render() {
+    const u = me();
+    const view = S.view === 'job' ? 'job' : (tabs().some((t) => t.id === S.view) ? S.view : defaultView());
+    S.view = view;
+    app.innerHTML = `
+      <header class="top">
+        <div class="brand"><img src="assets/logo.png" alt=""><span>MRB <b>Staff</b></span></div>
+        ${API.DEMO ? '<span class="pill demo">Demo data</span>' : ''}
+        <div class="who"><span class="avatar sm">${esc(initials(u.name))}</span><span class="who-text"><strong>${esc(u.name)}</strong><small>${esc(u.roles.join(', '))}</small></span>
+          <button class="btn ghost sm" data-act="refresh" title="Reload data">↻</button>
+          <button class="btn ghost sm" data-act="signout">Sign out</button></div>
+      </header>
+      <nav class="tabs" aria-label="Sections">${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}"><span class="ti">${t.icon}</span>${esc(t.label)}</button>`).join('')}</nav>
+      <main class="main" id="main">${VIEWS[view]()}</main>
+      <div class="busy-overlay"><div class="spinner"></div><span id="busy-label">Working…</span></div>`;
+    after[view] && after[view]();
+  }
+
+  /* -------------------------------------------------------------- views */
+  const after = {};
+  const VIEWS = {
+    overview() {
+      const d = S.data, t = today();
+      const wk = ymd(monday(new Date())), wkEnd = ymd(addDays(monday(new Date()), 6));
+      const todays = d.jobs.filter((j) => j.date === t && j.status !== 'Cancelled');
+      const working = workingNow();
+      const weekSales = d.sales.filter((s) => s.date >= wk && s.date <= wkEnd).reduce((a, s) => a + Number(s.amount), 0);
+      const unpaid = d.sales.filter((s) => s.status !== 'Paid').reduce((a, s) => a + Number(s.amount), 0);
+      const low = d.inventory.filter((i) => Number(i.qty) <= Number(i.minQty));
+      const weekJobs = d.jobs.filter((j) => j.date >= wk && j.date <= wkEnd && j.status !== 'Cancelled');
+      const dist = distribution(weekJobs);
+      const weeks = [];
+      for (let i = 7; i >= 0; i--) {
+        const s = addDays(monday(new Date()), -7 * i), e = addDays(s, 6);
+        weeks.push({ label: s.toLocaleDateString(cfg.LOCALE, { day: 'numeric', month: 'short' }), v: d.sales.filter((x) => x.date >= ymd(s) && x.date <= ymd(e)).reduce((a, x) => a + Number(x.amount), 0) });
+      }
+      return `
+        <h1 class="page-title">Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${esc(me().name.split(' ')[0])}</h1>
+        <div class="kpis">
+          ${kpi('Jobs today', todays.length, `${todays.filter((j) => j.status === 'Completed').length} done`)}
+          ${kpi('Working now', working.length, working.map((w) => w.name.split(' ')[0]).join(', ') || 'nobody clocked in')}
+          ${kpi('Sales this week', money(weekSales), `${d.sales.filter((s) => s.date >= wk).length} sales`)}
+          ${kpi('Unpaid', money(unpaid), `${d.sales.filter((s) => s.status !== 'Paid').length} invoices`, unpaid > 0 ? 'warn' : '')}
+          ${kpi('Low stock', low.length, low.map((i) => i.item).slice(0, 2).join(', ') || 'all good', low.length ? 'warn' : '')}
+        </div>
+        ${urgentReports().length ? `<section class="card warn-card"><h2>Needs attention</h2>${reportList(urgentReports())}</section>` : ''}
+        <section class="card"><h2>Site checks today</h2>${siteStatusTable()}</section>
+        <div class="grid2">
+          <section class="card"><h2>Who is working now</h2>${working.length ? `<ul class="list">${working.map((w) => `<li><span class="avatar sm">${esc(initials(w.name))}</span><div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small>${w.address ? `<small class="muted">${esc(w.address)}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in right now.</p>'}</section>
+          <section class="card"><h2>Today's jobs</h2>${jobList(todays, true)}</section>
+          <section class="card"><h2>Work distribution this week</h2>${bars(dist.map((x) => ({ label: x.name, v: x.hours, note: `${x.jobs} jobs · ${x.hours.toFixed(1)} h` })))}</section>
+          <section class="card"><h2>Sales, last 8 weeks</h2>${bars(weeks.map((w) => ({ label: w.label, v: w.v, note: money(w.v) })))}</section>
+          <section class="card"><h2>Low stock</h2>${low.length ? `<ul class="list">${low.map((i) => `<li><div><strong>${esc(i.item)}</strong><small>${esc(i.qty)} ${esc(i.unit)} left · reorder at ${esc(i.minQty)}</small></div><span class="pill warn">Low</span></li>`).join('')}</ul>` : '<p class="empty">Everything is above its minimum.</p>'}</section>
+          <section class="card"><h2>Latest sign-offs</h2>${signoffList(d.signoffs.slice(-5).reverse())}</section>
+        </div>`;
+    },
+
+    checks() {
+      const forms = Object.entries(Forms.DEFS).filter(([, d]) => d.roles.some((r) => has(r)));
+      const site = S.siteFilter || '';
+      const type = S.typeFilter || '';
+      const reports = S.data.reports.filter((r) => (!site || r.site === site) && (!type || r.type === type))
+        .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 40);
+      return `
+        <h1 class="page-title">Site checks</h1>
+        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><span class="li">${d.icon}</span><strong>${esc(d.title)}</strong><small>${esc(d.intro.split('.')[0])}.</small></button>`).join('')}</div>
+        <section class="card"><h2>Today at each site</h2>${siteStatusTable()}</section>
+        <section class="card"><div class="page-head"><h2>Submitted reports</h2>
+          <div class="row"><select data-act-filter="site" aria-label="Filter by site"><option value="">All sites</option>${cfg.SITES.map((s) => `<option ${s === site ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+          <select data-act-filter="type" aria-label="Filter by form"><option value="">All forms</option>${Object.entries(Forms.DEFS).map(([id, d]) => `<option value="${id}" ${id === type ? 'selected' : ''}>${esc(d.title)}</option>`).join('')}</select></div></div>
+          ${reportList(reports)}</section>`;
+    },
+
+    schedule() {
+      const days = [...Array(7)].map((_, i) => addDays(S.weekStart, i));
+      const from = ymd(days[0]), to = ymd(days[6]);
+      const jobs = S.data.jobs.filter((j) => j.date >= from && j.date <= to).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+      const dist = distribution(jobs.filter((j) => j.status !== 'Cancelled'));
+      const idle = S.data.staff.filter((s) => s.active && s.roles.includes('cleaner') && !dist.some((d) => d.email === s.email));
+      return `
+        <div class="page-head"><h1 class="page-title">Schedule</h1>
+          <div class="row"><button class="btn ghost" data-act="week" data-d="-7" aria-label="Previous week">‹</button>
+          <button class="btn ghost" data-act="week" data-d="0">This week</button>
+          <button class="btn ghost" data-act="week" data-d="7" aria-label="Next week">›</button>
+          <button class="btn" data-act="new-job">+ New job</button></div></div>
+        <p class="muted">${esc(days[0].toLocaleDateString(cfg.LOCALE, { day: 'numeric', month: 'long' }))} – ${esc(days[6].toLocaleDateString(cfg.LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }))}${API.DEMO ? '' : ' · every job is also on the “MRB Cleaning Jobs” Google Calendar'}</p>
+        <div class="week">${days.map((d) => {
+          const ds = ymd(d), list = jobs.filter((j) => j.date === ds);
+          return `<div class="day ${ds === today() ? 'is-today' : ''}"><div class="day-head"><strong>${esc(d.toLocaleDateString(cfg.LOCALE, { weekday: 'short' }))}</strong> ${d.getDate()}</div>
+            ${list.map((j) => `<button class="job-chip ${statusClass(j.status)}" data-act="open-job" data-id="${esc(j.jobId)}">
+              <span class="t">${esc(j.start || '')}${j.end ? '–' + esc(j.end) : ''}</span><span class="c">${esc(j.clientName)}</span>
+              <span class="s">${esc(j.service || '')}</span><span class="who-row">${emails(j).map((e) => `<span class="avatar xs" title="${esc(staffName(e))}">${esc(initials(staffName(e)))}</span>`).join('') || '<em>unassigned</em>'}</span></button>`).join('') || '<span class="none">—</span>'}
+            <button class="add-day" data-act="new-job" data-date="${ds}" aria-label="Add job on ${esc(niceDate(ds))}">+</button></div>`;
+        }).join('')}</div>
+        <div class="grid2">
+          <section class="card"><h2>How work is distributed this week</h2>${bars(dist.map((x) => ({ label: x.name, v: x.hours, note: `${x.jobs} jobs · ${x.hours.toFixed(1)} h` })))}
+            ${idle.length ? `<p class="muted small">No jobs yet: ${idle.map((s) => esc(s.name)).join(', ')}</p>` : ''}</section>
+          <section class="card"><h2>Who is working now</h2>${workingNow().length ? `<ul class="list">${workingNow().map((w) => `<li><span class="avatar sm">${esc(initials(w.name))}</span><div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small></div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in.</p>'}</section>
+        </div>`;
+    },
+
+    myjobs() {
+      const mine = S.data.jobs.filter((j) => emails(j).includes(me().email) && j.status !== 'Cancelled');
+      const t = today();
+      const now = mine.filter((j) => j.date === t), next = mine.filter((j) => j.date > t).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+      const past = mine.filter((j) => j.date < t).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+      const clock = myClock();
+      return `
+        <div class="page-head"><h1 class="page-title">My jobs</h1>
+          ${Forms.DEFS.service.roles.some((r) => has(r)) ? '<button class="btn ghost" data-act="open-form" data-form="service">★ Cleaning service report</button>' : ''}</div>
+        <section class="card clock-card ${clock ? 'in' : ''}">
+          <div><h2>${clock ? 'You are clocked in' : 'You are clocked out'}</h2>
+          <p class="muted">${clock ? 'Since ' + esc(niceTime(clock.timestamp)) + (clock.jobId ? ' · ' + esc(jobLabel(clock.jobId)) : '') : 'Clock in when you arrive at a job. Your location is saved with it.'}</p></div>
+          ${clock ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(clock.jobId || '')}">Clock out</button>` : ''}
+        </section>
+        <section class="card"><h2>Today</h2>${jobList(now, false, true)}</section>
+        <section class="card"><h2>Coming up</h2>${jobList(next, false, true)}</section>
+        ${past.length ? `<section class="card"><h2>Recent</h2>${jobList(past, false, true)}</section>` : ''}`;
+    },
+
+    job() {
+      const j = S.data.jobs.find((x) => x.jobId === S.jobId);
+      if (!j) return '<p class="empty">That job is no longer available.</p>';
+      const photos = S.data.photos.filter((p) => p.jobId === j.jobId);
+      const signs = S.data.signoffs.filter((s) => s.jobId === j.jobId);
+      const assigned = emails(j).includes(me().email);
+      const canWork = assigned || has('scheduler');
+      const clock = myClock();
+      const hereIn = clock && clock.jobId === j.jobId;
+      const usedItems = (S.data.moves || []).filter((m) => m.jobId === j.jobId);
+      return `
+        <button class="link-btn" data-act="nav" data-view="${esc(S.back || defaultView())}">← Back</button>
+        <div class="page-head"><div><h1 class="page-title">${esc(j.clientName)}</h1><p class="muted">${esc(j.service || '')} · ${esc(niceDate(j.date))} ${esc(j.start || '')}${j.end ? '–' + esc(j.end) : ''} · <span class="pill ${statusClass(j.status)}">${esc(j.status)}</span></p></div>
+          ${has('scheduler') ? `<button class="btn ghost" data-act="edit-job" data-id="${esc(j.jobId)}">Edit job</button>` : ''}</div>
+        <div class="grid2">
+          <section class="card"><h2>Details</h2><dl class="dl">
+            <dt>Address</dt><dd>${j.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.address)}" target="_blank" rel="noopener">${esc(j.address)}</a>` : '—'}</dd>
+            <dt>Staff</dt><dd>${emails(j).map((e) => esc(staffName(e))).join(', ') || 'Unassigned'}</dd>
+            ${has('scheduler', 'sales') ? `<dt>Price</dt><dd>${money(j.price)}</dd>` : ''}
+            <dt>Job ID</dt><dd>${esc(j.jobId)}</dd>
+            ${j.notes ? `<dt>Notes</dt><dd>${esc(j.notes)}</dd>` : ''}</dl></section>
+          ${canWork ? `<section class="card"><h2>On site</h2>
+            <div class="actions">
+              ${assigned ? (hereIn ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(j.jobId)}">Clock out</button>` : `<button class="btn" data-act="clock" data-type="in" data-job="${esc(j.jobId)}" ${clock ? 'disabled title="Clock out of your other job first"' : ''}>Clock in here</button>`) : ''}
+              <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">📷 Take geotagged photo</button>
+              ${j.status !== 'Completed' ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">✍ Customer sign-off</button>` : ''}
+            </div>
+            <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('scheduler')).map((s) => `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+            ${S.data.inventory.length ? `<button class="link-btn" data-act="use-stock" data-job="${esc(j.jobId)}">Log supplies used on this job</button>` : ''}
+          </section>` : ''}
+        </div>
+        <section class="card"><h2>Photos (${photos.length})</h2>${photoGrid(photos)}</section>
+        <section class="card"><h2>Sign-off</h2>${signoffList(signs)}</section>
+        ${usedItems.length ? `<section class="card"><h2>Supplies used</h2><ul class="list">${usedItems.map((m) => `<li><div><strong>${esc(m.item)}</strong><small>${esc(m.change)} · ${esc(m.name)} · ${esc(niceTime(m.timestamp))}</small></div></li>`).join('')}</ul></section>` : ''}`;
+    },
+
+    stock() {
+      const sites = [...new Set(cfg.SITES.concat(S.data.inventory.map((i) => i.site).filter(Boolean)))];
+      if (!S.stockSite || !sites.includes(S.stockSite)) S.stockSite = sites[0];
+      const inv = S.data.inventory.filter((i) => (i.site || sites[0]) === S.stockSite).sort((a, b) => (Number(a.qty) <= Number(a.minQty) ? 0 : 1) - (Number(b.qty) <= Number(b.minQty) ? 0 : 1) || a.item.localeCompare(b.item));
+      const low = inv.filter((i) => Number(i.qty) <= Number(i.minQty));
+      return `
+        <div class="page-head"><h1 class="page-title">Stock</h1><div class="row">
+          ${has('teamleader', 'restocker') ? '<button class="btn ghost" data-act="open-form" data-form="stock">▤ Stock count</button>' : ''}
+          ${has('restocker') ? '<button class="btn" data-act="edit-item">+ New item</button>' : ''}</div></div>
+        <div class="row site-tabs">${sites.map((s) => `<button class="chip ${s === S.stockSite ? 'on' : ''}" data-act="stock-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+        <div class="kpis">${kpi('Items', inv.length, 'tracked at ' + S.stockSite)}${kpi('Low stock', low.length, low.length ? 'need reordering' : 'all good', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? 'by ' + r.name : 'no count yet'; })())}</div>
+        ${low.length ? `<section class="card warn-card"><h2>Shopping list</h2><ul class="list">${low.map((i) => `<li><div><strong>${esc(i.item)}</strong><small>have ${esc(i.qty)} ${esc(i.unit)}, need at least ${esc(i.minQty)}${i.supplier ? ' · ' + esc(i.supplier) : ''}</small></div>${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button>` : ''}</li>`).join('')}</ul></section>` : ''}
+        <section class="card"><h2>All supplies</h2><div class="table-wrap"><table><thead><tr><th>Item</th><th>Category</th><th class="num">In stock</th><th class="num">Min</th><th>Where</th><th></th></tr></thead><tbody>
+          ${inv.map((i) => `<tr class="${Number(i.qty) <= Number(i.minQty) ? 'low' : ''}"><td><strong>${esc(i.item)}</strong>${i.supplier ? `<small class="muted block">${esc(i.supplier)}</small>` : ''}</td><td>${esc(i.category)}</td>
+            <td class="num">${esc(i.qty)} ${esc(i.unit)}</td><td class="num">${esc(i.minQty)}</td><td>${esc(i.location)}</td>
+            <td class="row-actions"><button class="btn sm ghost" data-act="use" data-id="${esc(i.itemId)}" aria-label="Use one ${esc(i.item)}">−1</button>${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button><button class="btn sm ghost" data-act="edit-item" data-id="${esc(i.itemId)}">Edit</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No items yet.</td></tr>'}
+        </tbody></table></div></section>
+        <section class="card"><h2>Recent stock moves</h2>${S.data.moves.length ? `<ul class="list">${S.data.moves.slice(-12).reverse().map((m) => `<li><div><strong>${esc(m.item)} <span class="${m.change > 0 ? 'pos' : 'neg'}">${m.change > 0 ? '+' : ''}${esc(m.change)}</span></strong><small>${esc(m.reason)}${m.jobId ? ' · ' + esc(jobLabel(m.jobId)) : ''} · ${esc(m.name)} · ${esc(niceTime(m.timestamp))}</small></div></li>`).join('')}</ul>` : '<p class="empty">No restocks or usage logged yet.</p>'}</section>`;
+    },
+
+    sales() {
+      const s = S.data.sales.slice().sort((a, b) => b.date.localeCompare(a.date));
+      const wk = ymd(monday(new Date())), mo = today().slice(0, 7) + '-01';
+      const sum = (arr) => arr.reduce((a, x) => a + Number(x.amount), 0);
+      const unpaid = s.filter((x) => x.status !== 'Paid');
+      const doneNoSale = S.data.jobs.filter((j) => j.status === 'Completed' && !s.some((x) => x.jobId === j.jobId));
+      return `
+        <div class="page-head"><h1 class="page-title">Sales</h1><button class="btn" data-act="edit-sale">+ New sale</button></div>
+        <div class="kpis">${kpi('This week', money(sum(s.filter((x) => x.date >= wk))), '')}${kpi('This month', money(sum(s.filter((x) => x.date >= mo))), '')}${kpi('Unpaid', money(sum(unpaid)), `${unpaid.length} open`, unpaid.length ? 'warn' : '')}${kpi('Avg. job value', money(s.length ? sum(s) / s.length : 0), `${s.length} sales`)}</div>
+        ${doneNoSale.length ? `<section class="card warn-card"><h2>Completed jobs not invoiced</h2><ul class="list">${doneNoSale.map((j) => `<li><div><strong>${esc(j.clientName)}</strong><small>${esc(j.service)} · ${esc(niceDate(j.date))} · ${money(j.price)}</small></div><button class="btn sm" data-act="edit-sale" data-job="${esc(j.jobId)}">Record sale</button></li>`).join('')}</ul></section>` : ''}
+        <section class="card"><h2>All sales</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Client</th><th>For</th><th>Method</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>
+          ${s.map((x) => `<tr><td>${esc(niceDate(x.date))}</td><td>${esc(x.clientName)}</td><td>${esc(x.description)}</td><td>${esc(x.method)}</td><td class="num">${money(x.amount)}</td>
+            <td><span class="pill ${x.status === 'Paid' ? 'st-done' : 'warn'}">${esc(x.status)}</span></td>
+            <td class="row-actions">${x.status !== 'Paid' ? `<button class="btn sm" data-act="mark-paid" data-id="${esc(x.saleId)}">Mark paid</button>` : ''}<button class="btn sm ghost" data-act="edit-sale" data-id="${esc(x.saleId)}">Edit</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No sales yet.</td></tr>'}
+        </tbody></table></div></section>`;
+    },
+
+    records() {
+      return `
+        <h1 class="page-title">Photos &amp; sign-offs</h1>
+        <p class="muted">Every photo carries its address, GPS, time and staff in the image, plus a SHA-256 fingerprint. Every sign-off records the signer, the location and the device used${API.DEMO ? '' : ', and creates a Google Docs job report'}.</p>
+        <section class="card"><h2>Sign-offs (${S.data.signoffs.length})</h2>${signoffList(S.data.signoffs.slice().reverse(), true)}</section>
+        <section class="card"><h2>Photos (${S.data.photos.length})</h2>${photoGrid(S.data.photos.slice().reverse(), true)}</section>`;
+    },
+
+    team() {
+      const staff = S.data.staff.slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
+      const wk = ymd(monday(new Date())), wkEnd = ymd(addDays(monday(new Date()), 6));
+      const dist = distribution(S.data.jobs.filter((j) => j.date >= wk && j.date <= wkEnd && j.status !== 'Cancelled'));
+      const working = workingNow();
+      return `
+        <div class="page-head"><h1 class="page-title">Team</h1><button class="btn" data-act="edit-staff">+ Add staff</button></div>
+        <p class="muted">Staff sign in with the Google account listed here. Their roles decide which dashboards they see.</p>
+        <section class="card"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Google account</th><th>Roles</th><th>This week</th><th>Status</th><th></th></tr></thead><tbody>
+          ${staff.map((s) => { const d = dist.find((x) => x.email === s.email); const w = working.find((x) => x.email === s.email);
+            return `<tr class="${s.active ? '' : 'inactive'}"><td><span class="avatar xs">${esc(initials(s.name))}</span> <strong>${esc(s.name)}</strong></td><td>${esc(s.email)}</td>
+            <td>${s.roles.map((r) => `<span class="pill role">${esc(r)}</span>`).join(' ')}</td><td>${d ? `${d.jobs} jobs · ${d.hours.toFixed(1)} h` : '—'}</td>
+            <td>${!s.active ? '<span class="pill">Inactive</span>' : w ? '<span class="pill st-prog">Working</span>' : '<span class="pill">Off</span>'}</td>
+            <td class="row-actions"><button class="btn sm ghost" data-act="edit-staff" data-email="${esc(s.email)}">Edit</button></td></tr>`; }).join('')}
+        </tbody></table></div></section>
+        <section class="card"><h2>What each role can do</h2><dl class="dl roles-dl">
+          <dt>owner</dt><dd>Everything, including the Overview and Team pages.</dd>
+          <dt>scheduler</dt><dd>Creates and assigns jobs, sees the calendar, who is working, photos and sign-offs.</dd>
+          <dt>cleaner</dt><dd>Sees their own jobs, clocks in and out, takes geotagged photos, collects customer sign-off, logs supplies used.</dd>
+          <dt>restocker</dt><dd>Manages supplies, restocks and the shopping list.</dd>
+          <dt>sales</dt><dd>Records sales and payments, sees completed jobs that still need invoicing.</dd></dl></section>`;
+    },
+  };
+
+  /* ------------------------------------------------------- site reports */
+  function urgentReports() {
+    const since = ymd(addDays(new Date(), -2));
+    return S.data.reports.filter((r) => r.urgent && r.date >= since);
+  }
+  function lastReport(site, pred) {
+    return S.data.reports.filter((r) => r.site === site && pred(r)).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))[0];
+  }
+  function siteStatusTable() {
+    const t = today();
+    const cell = (r, okText) => r ? `<button class="link-btn" data-act="open-report" data-id="${esc(r.reportId)}">${r.urgent ? '⚠ ' : r.issues ? '• ' : '✓ '}${esc(okText(r))}</button>` : '<span class="pill warn">Not done</span>';
+    return `<div class="table-wrap"><table><thead><tr><th>Site</th><th>Opening check</th><th>Closing inspection</th><th>Shift report</th><th>Last stock count</th></tr></thead><tbody>
+      ${cfg.SITES.map((s) => {
+        const open = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Opening Check' && r.date === t);
+        const close = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Closing Inspection' && r.date === t);
+        const shift = lastReport(s, (r) => r.type === 'shift' && r.date === t);
+        const stock = lastReport(s, (r) => r.type === 'stock');
+        return `<tr><td><strong>${esc(s)}</strong></td><td>${cell(open, (r) => r.name.split(' ')[0] + ' · ' + niceTime(r.timestamp).split(', ').pop())}</td>
+          <td>${cell(close, (r) => r.issues ? r.issues + ' issue' + (r.issues > 1 ? 's' : '') : 'All done')}</td>
+          <td>${cell(shift, (r) => r.name.split(' ')[0])}</td>
+          <td>${stock ? cell(stock, (r) => niceDate(r.date)) : '<span class="pill">None yet</span>'}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }
+  function reportList(list) {
+    if (!list.length) return '<p class="empty">No reports yet.</p>';
+    return `<ul class="list">${list.map((r) => `<li><span class="avatar sm ${r.urgent ? 'bad' : r.issues ? 'warn' : 'ok'}">${r.urgent ? '!' : r.issues ? r.issues : '✓'}</span>
+      <div><button class="link-btn strong" data-act="open-report" data-id="${esc(r.reportId)}">${esc(r.title)} · ${esc(r.site)}</button>
+      <small>${esc(niceDate(r.date))} · ${esc(r.name)}${r.docUrl ? ` · <a href="${esc(r.docUrl)}" target="_blank" rel="noopener">Google Doc</a>` : ''}</small>
+      <small class="muted">${esc(r.summary)}</small></div></li>`).join('')}</ul>`;
+  }
+  function valueHtml(f, v) {
+    if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '<span class="muted">—</span>';
+    const photoLink = (p) => p && p.fileId ? `<a href="https://drive.google.com/file/d/${esc(p.fileId)}/view" target="_blank" rel="noopener">photo</a>` : (p ? 'photo' : '');
+    switch (f.type) {
+      case 'checklist': return `<ul class="mini">${v.map((x) => `<li class="${/Not completed|Issue/.test(x.value) ? 'neg' : ''}">${esc(x.item)}: <strong>${esc(x.value)}</strong>${x.note ? ' — ' + esc(x.note) : ''}</li>`).join('')}</ul>`;
+      case 'counts': return `<ul class="mini cols">${v.map((x) => `<li>${esc(x.item)}: <strong>${x.qty === '' ? '—' : esc(x.qty)}</strong></li>`).join('')}</ul>`;
+      case 'table': return `<div class="table-wrap"><table class="mini-t"><tr>${f.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr>${v.map((r) => `<tr>${f.columns.map((c) => `<td>${esc(r[c.id])}</td>`).join('')}</tr>`).join('')}</table></div>`;
+      case 'photos': return `${v.length} photo${v.length > 1 ? 's' : ''}: ${v.map(photoLink).join(', ')}`;
+      case 'pairs': return v.map((p, i) => `Pair ${i + 1}: before ${photoLink(p.before) || '—'}, after ${photoLink(p.after) || '—'}. ${esc(p.left)} → ${esc(p.right)}`).join('<br>');
+      case 'checks': return esc(v.join(', '));
+      case 'declaration': return v ? '☑ Confirmed' : '☐ Not confirmed';
+      case 'signature': return v ? 'Signed' : '—';
+      default: return esc(v);
+    }
+  }
+  function openReport(id) {
+    const r = S.data.reports.find((x) => x.reportId === id);
+    if (!r) return;
+    const def = Forms.DEFS[r.type];
+    const d = r.data || {};
+    const body = def ? def.sections.map((s) => {
+      const fields = s.fields.filter((f) => d[f.id] !== undefined);
+      if (!fields.length) return '';
+      return `<h3 class="rsec">${esc(s.title)}</h3><dl class="dl">${fields.map((f) => `<dt>${esc(f.label || (f.type === 'declaration' ? 'Declaration' : f.type === 'counts' ? 'Quantities' : ''))}</dt><dd>${valueHtml(f, d[f.id])}</dd>`).join('')}</dl>`;
+    }).join('') : '';
+    modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''}</p>
+      <p>${esc(r.summary)}</p>
+      ${r.docUrl ? `<p><a class="btn" href="${esc(r.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a></p>` : ''}
+      ${body || '<p class="muted">Sample report (no details in demo data).</p>'}
+      ${r.address ? `<p class="small muted">Submitted at ${esc(r.address)} (${esc(r.lat)}, ${esc(r.lng)})</p>` : ''}`, { wide: true });
+  }
+  function openForm(type) {
+    Forms.open(type, {
+      me: me(), modal, closeModal, toast, run,
+      onShiftNames: () => workingNow().map((w) => w.name),
+      staffNames: () => S.data.staff.filter((s) => s.active).map((s) => s.name),
+      sitesAndClients: () => [...new Set(cfg.SITES.concat(S.data.clients.map((c) => c.name)))],
+      inventory: () => S.data.inventory,
+      attendance: () => {
+        const t = today(), by = {};
+        S.data.timelog.filter((l) => String(l.timestamp).slice(0, 10) === t || ymd(new Date(l.timestamp)) === t)
+          .sort((a, b) => a.timestamp.localeCompare(b.timestamp)).forEach((l) => {
+            const hm = new Date(l.timestamp).toTimeString().slice(0, 5);
+            by[l.email] = by[l.email] || { name: l.name, area: '', rostered: '', in: '', break: '', out: '' };
+            if (l.type === 'in' && !by[l.email].in) by[l.email].in = hm;
+            if (l.type === 'out') by[l.email].out = hm;
+          });
+        const rows = Object.values(by);
+        return rows.length ? rows : [{}];
+      },
+      addPhoto: (rec) => S.data.photos.push(rec),
+      onSubmitted: (rec) => {
+        S.data.reports.push(rec);
+        if (rec.type === 'stock') startSession(); // reload stock levels from the server
+        else render();
+        toast(`${rec.title} submitted`);
+        if (rec.docUrl) modal('Report saved', `<p>The report was saved and a Google Doc was created.</p><p><a class="btn" href="${esc(rec.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a></p>`);
+      },
+    });
+  }
+
+  /* --------------------------------------------------- view components */
+  function kpi(label, value, sub, cls) { return `<div class="kpi ${cls || ''}"><span class="kpi-label">${esc(label)}</span><span class="kpi-value">${esc(value)}</span><span class="kpi-sub">${esc(sub || '')}</span></div>`; }
+  function bars(items) {
+    if (!items.length || !items.some((i) => i.v > 0)) return '<p class="empty">Nothing to show yet.</p>';
+    const max = Math.max(...items.map((i) => i.v)) || 1;
+    return `<div class="bars">${items.map((i) => `<div class="bar-row"><span class="bar-label">${esc(i.label)}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.max(2, (i.v / max) * 100)}%"></span></span><span class="bar-note">${esc(i.note)}</span></div>`).join('')}</div>`;
+  }
+  function jobList(jobs, showStaff, big) {
+    if (!jobs.length) return '<p class="empty">No jobs.</p>';
+    return `<ul class="list jobs">${jobs.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).map((j) => `<li><button class="job-row ${big ? 'big' : ''}" data-act="open-job" data-id="${esc(j.jobId)}">
+      <span class="time">${j.date !== today() ? esc(niceDate(j.date)) + '<br>' : ''}${esc(j.start || '')}${j.end ? '–' + esc(j.end) : ''}</span>
+      <span class="what"><strong>${esc(j.clientName)}</strong><small>${esc(j.service || '')}${j.address ? ' · ' + esc(j.address) : ''}</small>${showStaff ? `<small class="muted">${emails(j).map((e) => esc(staffName(e))).join(', ') || 'unassigned'}</small>` : ''}</span>
+      <span class="pill ${statusClass(j.status)}">${esc(j.status)}</span></button></li>`).join('')}</ul>`;
+  }
+  function photoGrid(photos, withJob) {
+    if (!photos.length) return '<p class="empty">No photos yet.</p>';
+    return `<div class="photos">${photos.map((p) => `<figure class="photo">
+      ${p.preview ? `<img src="${p.preview}" alt="Geotagged photo for ${esc(jobLabel(p.jobId))}">` : `<div class="ph">📷</div>`}
+      <figcaption><strong>${esc(niceTime(p.timestamp))}</strong> · ${esc(p.name)}${withJob ? '<br>' + esc(jobLabel(p.jobId)) : ''}<br><span class="muted">${esc(p.address || '')} (${esc(p.lat)}, ${esc(p.lng)} ±${esc(p.accuracy)} m)</span>
+      ${p.caption ? `<br>${esc(p.caption)}` : ''}<br><code title="SHA-256">${esc(String(p.sha256).slice(0, 16))}…</code>${p.hashMatches === false ? ' <span class="pill warn">hash mismatch</span>' : ''}
+      ${p.driveUrl ? `<br><a href="${esc(p.driveUrl)}" target="_blank" rel="noopener">Open in Drive</a>` : ''}</figcaption></figure>`).join('')}</div>`;
+  }
+  function signoffList(list, withJob) {
+    if (!list.length) return '<p class="empty">No sign-offs yet.</p>';
+    return `<ul class="list">${list.map((s) => `<li><span class="avatar sm ok">✓</span><div><strong>${esc(s.signerName)}</strong> <small class="inline">(${esc(s.signerRole)})</small>${withJob ? ` · <a href="#" data-act="open-job" data-id="${esc(s.jobId)}">${esc(jobLabel(s.jobId))}</a>` : ''}
+      <small>${esc(niceTime(s.timestamp))} · with ${esc(s.staffName)}${s.rating ? ' · ' + '★'.repeat(Number(s.rating)) : ''}</small>
+      <small class="muted">${esc(s.address || '')} (${esc(s.lat)}, ${esc(s.lng)})${s.deviceSummary ? ' · ' + esc(s.deviceSummary) : ''}</small>
+      ${s.comments ? `<small>“${esc(s.comments)}”</small>` : ''}
+      <small>${s.reportDocUrl ? `<a href="${esc(s.reportDocUrl)}" target="_blank" rel="noopener">Job report (Google Doc)</a> · ` : ''}${s.signatureUrl ? `<a href="${esc(s.signatureUrl)}" target="_blank" rel="noopener">Signature</a> · ` : ''}<code title="SHA-256">${esc(String(s.sha256).slice(0, 16))}…</code></small></div></li>`).join('')}</ul>`;
+  }
+  function jobLabel(id) { const j = S.data.jobs.find((x) => x.jobId === id); return j ? `${j.clientName} (${niceDate(j.date)})` : id; }
+  function distribution(jobs) {
+    const m = {};
+    jobs.forEach((j) => emails(j).forEach((e) => { m[e] = m[e] || { email: e, name: staffName(e), jobs: 0, hours: 0 }; m[e].jobs++; m[e].hours += hoursOf(j); }));
+    return Object.values(m).sort((a, b) => b.hours - a.hours);
+  }
+  function workingNow() {
+    const last = {};
+    S.data.timelog.slice().sort((a, b) => a.timestamp.localeCompare(b.timestamp)).forEach((t) => { last[t.email] = t; });
+    return Object.values(last).filter((t) => t.type === 'in' && Date.now() - new Date(t.timestamp) < 16 * 3600e3);
+  }
+  function myClock() { return workingNow().find((t) => t.email === me().email) || null; }
+
+  /* --------------------------------------------------------- forms */
+  function jobForm(j) {
+    j = j || {};
+    const staff = S.data.staff.filter((s) => s.active).sort((a, b) => (b.roles.includes('cleaner') - a.roles.includes('cleaner')) || a.name.localeCompare(b.name));
+    const sel = emails(j);
+    const m = modal(j.jobId ? 'Edit job' : 'New job', `<form data-form="job" class="form">
+      <input type="hidden" name="jobId" value="${esc(j.jobId || '')}">
+      <label>Client<select name="clientId" data-act-change="client-pick"><option value="">+ New client…</option>${S.data.clients.map((c) => `<option value="${esc(c.clientId)}" ${c.clientId === j.clientId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+      <div class="new-client ${j.clientId ? 'hide' : ''}"><label>Client name<input name="clientName" value="${esc(j.clientName || '')}" required></label><label>Client phone<input name="clientPhone" type="tel"></label></div>
+      <label>Address<input name="address" value="${esc(j.address || '')}" placeholder="Street, suburb"></label>
+      <div class="cols3"><label>Date<input type="date" name="date" value="${esc(j.date || today())}" required></label><label>Start<input type="time" name="start" value="${esc(j.start || '09:00')}"></label><label>End<input type="time" name="end" value="${esc(j.end || '12:00')}"></label></div>
+      <div class="cols2"><label>Service<select name="service">${cfg.SERVICES.map((s) => `<option ${s === j.service ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label><label>Price (${esc(cfg.CURRENCY)})<input type="number" name="price" min="0" step="1" value="${esc(j.price || '')}"></label></div>
+      <fieldset><legend>Assign staff</legend><div class="checks">${staff.map((s) => `<label class="check"><input type="checkbox" name="assignedEmails" value="${esc(s.email)}" ${sel.includes(s.email) ? 'checked' : ''}><span>${esc(s.name)}<small>${esc(s.roles.join(', '))}</small></span></label>`).join('')}</div></fieldset>
+      ${j.jobId ? `<label>Status<select name="status">${S.data.statuses.map((s) => `<option ${s === j.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}
+      <label>Notes<textarea name="notes" rows="2">${esc(j.notes || '')}</textarea></label>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Save job</button></div></form>`, { wide: true });
+    const pick = m.querySelector('[name=clientId]');
+    pick.addEventListener('change', () => {
+      const c = S.data.clients.find((x) => x.clientId === pick.value);
+      m.querySelector('.new-client').classList.toggle('hide', !!c);
+      if (c) { m.querySelector('[name=clientName]').value = c.name; if (!m.querySelector('[name=address]').value) m.querySelector('[name=address]').value = c.address || ''; }
+      else m.querySelector('[name=clientName]').value = '';
+    });
+  }
+
+  function itemForm(it) {
+    it = it || {};
+    modal(it.itemId ? 'Edit item' : 'New item', `<form data-form="item" class="form"><input type="hidden" name="itemId" value="${esc(it.itemId || '')}">
+      <div class="cols2"><label>Item<input name="item" value="${esc(it.item || '')}" required></label>
+      <label>Site<select name="site">${[...new Set(cfg.SITES.concat(it.site ? [it.site] : []))].map((s) => `<option ${s === (it.site || S.stockSite) ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label></div>
+      <div class="cols2"><label>Category<input name="category" value="${esc(it.category || '')}" list="cats"></label><label>Unit<input name="unit" value="${esc(it.unit || 'unit')}" placeholder="bottle, pack, box"></label></div>
+      <datalist id="cats">${[...new Set(S.data.inventory.map((i) => i.category).filter(Boolean))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist>
+      <div class="cols2"><label>In stock now<input type="number" name="qty" value="${esc(it.qty ?? 0)}" ${it.itemId ? 'readonly title="Use Restock or −1 to change stock, so every change is logged"' : ''}></label><label>Reorder when at or below<input type="number" name="minQty" value="${esc(it.minQty ?? 0)}"></label></div>
+      <div class="cols2"><label>Kept at<input name="location" value="${esc(it.location || '')}" placeholder="Van 1, store room"></label><label>Supplier<input name="supplier" value="${esc(it.supplier || '')}"></label></div>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Save item</button></div></form>`);
+  }
+
+  function moveForm(it, sign, jobId) {
+    const title = sign > 0 ? `Restock ${it ? it.item : ''}` : 'Log supplies used';
+    modal(title, `<form data-form="move" class="form"><input type="hidden" name="sign" value="${sign}"><input type="hidden" name="jobId" value="${esc(jobId || '')}">
+      ${it ? `<input type="hidden" name="itemId" value="${esc(it.itemId)}"><p class="muted">Now in stock: ${esc(it.qty)} ${esc(it.unit)}</p>` :
+        `<label>Item<select name="itemId">${S.data.inventory.map((i) => `<option value="${esc(i.itemId)}">${esc(i.item)} (${esc(i.qty)} ${esc(i.unit)})</option>`).join('')}</select></label>`}
+      <label>${sign > 0 ? 'How many did you add?' : 'How many were used?'}<input type="number" name="amount" min="1" step="1" value="1" required></label>
+      <label>Note<input name="reason" placeholder="${sign > 0 ? 'e.g. Bought at Bunnings' : 'optional'}"></label>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Save</button></div></form>`);
+  }
+
+  function saleForm(s, jobId) {
+    s = s || {};
+    const j = jobId ? S.data.jobs.find((x) => x.jobId === jobId) : null;
+    if (j) s = { date: today(), clientName: j.clientName, jobId: j.jobId, description: j.service, amount: j.price };
+    const names = [...new Set(S.data.clients.map((c) => c.name).concat(S.data.jobs.map((x) => x.clientName)))];
+    modal(s.saleId ? 'Edit sale' : 'New sale', `<form data-form="sale" class="form"><input type="hidden" name="saleId" value="${esc(s.saleId || '')}">
+      <div class="cols2"><label>Date<input type="date" name="date" value="${esc(s.date || today())}" required></label><label>Amount (${esc(cfg.CURRENCY)})<input type="number" name="amount" step="0.01" min="0" value="${esc(s.amount || '')}" required></label></div>
+      <label>Client<input name="clientName" list="client-names" value="${esc(s.clientName || '')}" required></label><datalist id="client-names">${names.map((n) => `<option>${esc(n)}</option>`).join('')}</datalist>
+      <label>Job (optional)<select name="jobId"><option value="">—</option>${S.data.jobs.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map((x) => `<option value="${esc(x.jobId)}" ${x.jobId === s.jobId ? 'selected' : ''}>${esc(x.clientName)} · ${esc(niceDate(x.date))}</option>`).join('')}</select></label>
+      <label>What for<input name="description" value="${esc(s.description || '')}"></label>
+      <div class="cols2"><label>Payment method<select name="method">${['Bank transfer', 'Card', 'Cash', 'Invoice', 'Other'].map((x) => `<option ${x === s.method ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label>Status<select name="status">${['Unpaid', 'Paid'].map((x) => `<option ${x === s.status ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Save sale</button></div></form>`);
+  }
+
+  function staffForm(s) {
+    s = s || { roles: ['cleaner'], active: true };
+    modal(s.email ? 'Edit staff' : 'Add staff', `<form data-form="staff" class="form">
+      <label>Google account email<input type="email" name="email" value="${esc(s.email || '')}" ${s.email ? 'readonly' : ''} required placeholder="name@gmail.com"></label>
+      <div class="cols2"><label>Name<input name="name" value="${esc(s.name || '')}" required></label><label>Phone<input name="phone" type="tel" value="${esc(s.phone || '')}"></label></div>
+      <fieldset><legend>Roles</legend><div class="checks">${S.data.roles.map((r) => `<label class="check"><input type="checkbox" name="roles" value="${r}" ${s.roles.includes(r) ? 'checked' : ''}> ${r}</label>`).join('')}</div></fieldset>
+      <label class="check"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}> Active (can sign in)</label>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Save</button></div></form>`);
+  }
+
+  /* ------------------------------------------------ photo + sign-off */
+  function photoFlow(jobId) {
+    const job = S.data.jobs.find((x) => x.jobId === jobId);
+    const m = modal('Geotagged photo', `<div class="form">
+      <p class="muted">The photo gets a bar with the address, GPS, accuracy, date and time, your name and this device. You'll see it before it's saved.</p>
+      <label>Caption (optional)<input id="ph-caption" placeholder="e.g. Kitchen before, Bathroom after"></label>
+      <input type="file" id="ph-file" accept="image/*" capture="environment" hidden>
+      <div class="form-actions"><button class="btn" id="ph-open">📷 Open camera</button></div>
+      <div id="ph-preview"></div></div>`, { noFocus: true });
+    const input = m.querySelector('#ph-file');
+    m.querySelector('#ph-open').addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      if (!file) return;
+      run('Getting location and stamping photo…', async () => {
+        const [pos, dev] = await Promise.all([Field.locate(), Field.deviceInfo()]);
+        const caption = m.querySelector('#ph-caption').value.trim();
+        const shot = await Field.stampPhoto(file, { ...pos, time: new Date(), staff: me().name, caption, device: dev.summary, jobLabel: job ? job.clientName : '' });
+        m.querySelector('#ph-preview').innerHTML = `<img class="stamp-preview" src="${shot.dataUrl}" alt="Stamped photo preview">
+          <p class="small muted">SHA-256 <code>${shot.sha256}</code></p>
+          <div class="form-actions"><button class="btn ghost" id="ph-retake">Retake</button><button class="btn ok" id="ph-save">Save photo</button></div>`;
+        m.querySelector('#ph-retake').onclick = () => { input.value = ''; input.click(); };
+        m.querySelector('#ph-save').onclick = () => run('Uploading photo…', async () => {
+          const rec = await API.call('uploadPhoto', { jobId, image: shot.base64, sha256: shot.sha256, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, caption, device: dev });
+          if (!rec.preview) rec.preview = shot.dataUrl;
+          S.data.photos.push(rec);
+          closeModal(); toast('Photo saved'); render();
+        });
+      });
+    });
+  }
+
+  function signoffFlow(jobId) {
+    const job = S.data.jobs.find((x) => x.jobId === jobId);
+    const m = modal('Customer sign-off', `<form data-form="signoff" class="form"><input type="hidden" name="jobId" value="${esc(jobId)}">
+      <p class="muted">Hand the device to the customer. ${esc(job.clientName)} · ${esc(job.service || '')} · ${esc(niceDate(job.date))}</p>
+      <div class="cols2"><label>Name of person signing<input name="signerName" required autocomplete="off"></label>
+      <label>They are the<select name="signerRole"><option>Customer</option><option>Site manager</option><option>Tenant</option><option>Property agent</option><option>Supervisor</option></select></label></div>
+      <fieldset><legend>How was the clean?</legend><div class="stars">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="r${n}" value="${n}"><label for="r${n}" title="${n} stars">★</label>`).join('')}</div></fieldset>
+      <label>Comments (optional)<textarea name="comments" rows="2"></textarea></label>
+      <div class="sig-wrap"><canvas id="sig" aria-label="Signature pad"></canvas><button type="button" class="link-btn" id="sig-clear">Clear signature</button></div>
+      <label class="check"><input type="checkbox" name="confirm" required> I confirm the work listed above was completed.</label>
+      <p class="small muted">Saved with this sign-off: time, GPS location, and this device's details (model, system, browser, screen, device ID).</p>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ok">Sign and complete job</button></div></form>`, { wide: true });
+    const pad = Field.signaturePad(m.querySelector('#sig'));
+    m.querySelector('#sig-clear').onclick = () => pad.clear();
+    m.querySelector('form').padRef = pad;
+  }
+
+  async function submitSignoff(form) {
+    const pad = form.padRef;
+    if (pad.isEmpty()) return toast('Please sign in the box first.', true);
+    const f = formData(form);
+    await run('Saving sign-off…', async () => {
+      const [pos, dev] = await Promise.all([Field.locate(), Field.deviceInfo()]);
+      const signature = pad.toBase64();
+      const timestamp = new Date().toISOString();
+      const payload = { jobId: f.jobId, signerName: f.signerName.trim(), signerRole: f.signerRole, rating: Number(f.rating) || 0, comments: f.comments || '', timestamp, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, deviceId: dev.deviceId, signature };
+      const sha256 = await Field.sha256(JSON.stringify(payload));
+      const rec = await API.call('signoff', Object.assign({}, payload, { device: dev, sha256 }));
+      rec.deviceSummary = rec.deviceSummary || dev.summary;
+      S.data.signoffs.push(rec);
+      const j = S.data.jobs.find((x) => x.jobId === f.jobId); if (j) j.status = 'Completed';
+      closeModal();
+      toast('Signed off. Job marked completed.');
+      render();
+      if (rec.reportDocUrl) modal('Sign-off saved', `<p>The job report was created in Google Docs.</p><p><a class="btn" href="${esc(rec.reportDocUrl)}" target="_blank" rel="noopener">Open job report</a></p>`);
+    });
+  }
+
+  /* ------------------------------------------------------------ events */
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = b.dataset.act, id = b.dataset.id;
+    if (b.tagName === 'A' && a) e.preventDefault();
+    const A = {
+      close: closeModal,
+      'demo-login': () => { API.Demo.signIn(b.dataset.email); S.view = null; startSession(); },
+      'demo-reset': () => { API.Demo.reset(); toast('Demo data reset'); showLogin(); },
+      signout: signOut,
+      refresh: () => startSession(),
+      nav: () => { S.view = b.dataset.view; render(); window.scrollTo(0, 0); },
+      week: () => { const d = Number(b.dataset.d); S.weekStart = d ? addDays(S.weekStart, d) : monday(new Date()); render(); },
+      'open-job': () => { closeModal(); if (S.view !== 'job') S.back = S.view; S.jobId = id; S.view = 'job'; render(); window.scrollTo(0, 0); },
+      'new-job': () => jobForm({ date: b.dataset.date }),
+      'edit-job': () => jobForm(S.data.jobs.find((j) => j.jobId === id)),
+      status: () => run('Updating…', async () => { const j = await API.call('setJobStatus', { jobId: b.dataset.job, status: b.dataset.status }); Object.assign(S.data.jobs.find((x) => x.jobId === j.jobId), j); render(); }),
+      clock: () => run('Getting your location…', async () => {
+        const [pos, dev] = await Promise.all([Field.locate(), Field.deviceInfo()]);
+        const r = await API.call('clock', { type: b.dataset.type, jobId: b.dataset.job, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, device: dev });
+        S.data.timelog.push(r);
+        if (b.dataset.type === 'in' && b.dataset.job) { const j = S.data.jobs.find((x) => x.jobId === b.dataset.job); if (j && j.status === 'Scheduled') { const u = await API.call('setJobStatus', { jobId: j.jobId, status: 'In progress' }); Object.assign(j, u); } }
+        toast(b.dataset.type === 'in' ? 'Clocked in' : 'Clocked out'); render();
+      }),
+      photo: () => photoFlow(b.dataset.job),
+      signoff: () => signoffFlow(b.dataset.job),
+      'edit-item': () => itemForm(S.data.inventory.find((i) => i.itemId === id)),
+      restock: () => moveForm(S.data.inventory.find((i) => i.itemId === id), 1),
+      use: () => run('Saving…', async () => { const r = await API.call('moveStock', { itemId: id, change: -1, reason: 'Used' }); applyMove(r); render(); }),
+      'use-stock': () => moveForm(null, -1, b.dataset.job),
+      'edit-sale': () => saleForm(S.data.sales.find((s) => s.saleId === id), b.dataset.job),
+      'mark-paid': () => run('Saving…', async () => { const s = S.data.sales.find((x) => x.saleId === id); const r = await API.call('saveSale', { sale: Object.assign({}, s, { status: 'Paid' }) }); Object.assign(s, r); render(); }),
+      'edit-staff': () => staffForm(S.data.staff.find((s) => s.email === b.dataset.email)),
+      'open-form': () => openForm(b.dataset.form),
+      'open-report': () => openReport(id),
+      'stock-site': () => { S.stockSite = b.dataset.site; render(); },
+    };
+    if (A[a]) A[a]();
+  });
+
+  document.addEventListener('change', (e) => {
+    const f = e.target.closest('[data-act-filter]');
+    if (!f) return;
+    if (f.dataset.actFilter === 'site') S.siteFilter = f.value;
+    if (f.dataset.actFilter === 'type') S.typeFilter = f.value;
+    render();
+  });
+
+  function applyMove(r) {
+    const i = S.data.inventory.findIndex((x) => x.itemId === r.item.itemId);
+    if (i >= 0) S.data.inventory[i] = Object.assign(S.data.inventory[i], r.item);
+    (S.data.moves = S.data.moves || []).push(r.move);
+  }
+  function upsert(list, key, rec) { const i = list.findIndex((x) => x[key] === rec[key]); if (i >= 0) list[i] = Object.assign(list[i], rec); else list.push(rec); }
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest('form[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    const f = formData(form);
+    const kind = form.dataset.form;
+    if (kind === 'signoff') return submitSignoff(form);
+    run('Saving…', async () => {
+      if (kind === 'job') {
+        const c = S.data.clients.find((x) => x.clientId === f.clientId);
+        const job = Object.assign({}, f, { clientName: c ? c.name : f.clientName, assignedEmails: [].concat(f.assignedEmails || []) });
+        const saved = await API.call('saveJob', { job });
+        upsert(S.data.jobs, 'jobId', saved);
+        if (!c && !S.data.clients.some((x) => x.clientId === saved.clientId)) S.data.clients.push({ clientId: saved.clientId, name: saved.clientName, address: saved.address });
+        toast('Job saved');
+      } else if (kind === 'item') {
+        const saved = await API.call('saveItem', { item: f });
+        upsert(S.data.inventory, 'itemId', saved); toast('Item saved');
+      } else if (kind === 'move') {
+        const r = await API.call('moveStock', { itemId: f.itemId, change: Number(f.sign) * Number(f.amount), reason: f.reason, jobId: f.jobId });
+        applyMove(r); toast('Stock updated');
+      } else if (kind === 'sale') {
+        const saved = await API.call('saveSale', { sale: f });
+        upsert(S.data.sales, 'saleId', saved); toast('Sale saved');
+      } else if (kind === 'staff') {
+        const saved = await API.call('saveStaff', { staff: { email: f.email, name: f.name, phone: f.phone, roles: [].concat(f.roles || []), active: !!f.active } });
+        upsert(S.data.staff, 'email', saved); toast('Staff saved');
+      }
+      closeModal(); render();
+    });
+  });
+
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+  /* ------------------------------------------------------------- start */
+  if (API.DEMO) showLogin();
+  else {
+    const t = sessionStorage.getItem('mrb_token');
+    if (t && tokenValid(t)) { API.setToken(t); startSession(); } else showLogin();
+  }
+})();

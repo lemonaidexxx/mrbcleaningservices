@@ -1,0 +1,10 @@
+{
+  "name": "MRB Staff Portal",
+  "short_name": "MRB Staff",
+  "start_url": "app.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#1a6fb8",
+  "icons": [{ "src": "assets/logo.png", "sizes": "512x460", "type": "image/png", "purpose": "any" }]
+}

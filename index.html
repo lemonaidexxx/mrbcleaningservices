@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1a6fb8">
+  <title>MRB Cleaning &amp; Services · Lidcombe NSW</title>
+  <meta name="description" content="MRB Cleaning & Services: home, office and end-of-lease cleaning around Lidcombe and Western Sydney. Call +61 424 844 133.">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    .hero { background: linear-gradient(160deg, #e8f1fb, #fff 65%); padding: 3rem 1.25rem 2.5rem; }
+    .wrap { max-width: 1000px; margin: 0 auto; }
+    .hero .wrap { display: grid; grid-template-columns: 1fr 260px; gap: 2rem; align-items: center; }
+    .hero h1 { font-size: clamp(1.9rem, 4.5vw, 2.8rem); color: var(--blue-d); margin-bottom: .5rem; }
+    .hero p.lead { font-size: 1.15rem; color: #34495e; max-width: 34rem; }
+    .hero img { width: 100%; height: auto; }
+    .cta { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem; }
+    .cta .btn { min-height: 48px; padding: .7rem 1.3rem; font-size: 1rem; }
+    section.band { padding: 2.25rem 1.25rem; }
+    section.band h2 { font-size: 1.4rem; color: var(--blue-d); margin-bottom: 1rem; }
+    .services { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .75rem; }
+    .services div { background: #fff; border-radius: 12px; box-shadow: var(--shadow); padding: 1rem; font-weight: 600; border-left: 4px solid var(--blue); }
+    .contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
+    .contact a, .contact div { display: block; background: #fff; border-radius: 12px; box-shadow: var(--shadow); padding: 1rem; text-decoration: none; color: var(--ink); }
+    .contact span { display: block; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+    .contact strong { color: var(--blue-d); word-break: break-word; }
+    footer { padding: 1.5rem 1.25rem 2.5rem; color: var(--muted); font-size: .9rem; }
+    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+    @media (max-width: 700px) { .hero .wrap { grid-template-columns: 1fr; } .hero img { max-width: 180px; order: -1; } }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div>
+        <h1>MRB Cleaning &amp; Services</h1>
+        <p class="lead">Reliable home, office and end-of-lease cleaning around Lidcombe and Western Sydney.</p>
+        <div class="cta">
+          <a class="btn" href="tel:+61424844133">Call +61 424 844 133</a>
+          <a class="btn ghost" href="mailto:mrbcleaning.au@gmail.com?subject=Cleaning%20quote">Email for a quote</a>
+        </div>
+      </div>
+      <img src="assets/logo.png" alt="MRB Cleaning & Services logo">
+    </div>
+  </header>
+
+  <section class="band">
+    <div class="wrap">
+      <h2>What we clean</h2>
+      <div class="services">
+        <div>Regular home cleaning</div>
+        <div>Deep cleaning</div>
+        <div>End of lease</div>
+        <div>Offices &amp; commercial</div>
+        <div>Carpets &amp; windows</div>
+        <div>Airbnb turnovers</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" style="background:#fff">
+    <div class="wrap">
+      <h2>Contact us</h2>
+      <div class="contact">
+        <a href="tel:+61424844133"><span>Phone</span><strong>+61 424 844 133</strong></a>
+        <a href="mailto:mrbcleaning.au@gmail.com"><span>Email</span><strong>mrbcleaning.au@gmail.com</strong></a>
+        <a href="https://www.google.com/maps/search/?api=1&amp;query=109+Joseph+St,+Lidcombe+NSW+2141,+Australia" target="_blank" rel="noopener"><span>Address</span><strong>109 Joseph St, Lidcombe NSW 2141</strong></a>
+        <a href="https://www.mrbcleaningservices.com.au" target="_blank" rel="noopener"><span>Website</span><strong>mrbcleaningservices.com.au</strong></a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span>© <span id="yr"></span> MRB Cleaning &amp; Services</span>
+      <a href="app.html">Staff login →</a>
+    </div>
+  </footer>
+  <script>document.getElementById('yr').textContent = new Date().getFullYear();</script>
+</body>
+</html>

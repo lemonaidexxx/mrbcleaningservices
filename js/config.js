@@ -1,0 +1,21 @@
+// MRB Cleaning & Services — app settings.
+// Leave API_URL empty to run the app in DEMO MODE (sample data saved only in this browser).
+window.MRB_CONFIG = {
+  // Your Apps Script Web app URL (Deploy > Manage deployments). It ends in /exec.
+  API_URL: '',
+  // Your Google OAuth Client ID (Google Cloud Console > Credentials). Ends in .apps.googleusercontent.com
+  GOOGLE_CLIENT_ID: '',
+
+  BUSINESS: {
+    name: 'MRB Cleaning & Services',
+    phone: '+61 424 844 133',
+    email: 'mrbcleaning.au@gmail.com',
+    website: 'https://www.mrbcleaningservices.com.au',
+    address: '109 Joseph St, Lidcombe NSW 2141, Australia',
+  },
+  // Sites the team leaders work at (from the Daily Site Inspection and Stock Count forms).
+  SITES: ['Preston', 'Lidcombe'],
+  CURRENCY: 'AUD',
+  LOCALE: 'en-AU',
+  SERVICES: ['Regular clean', 'Deep clean', 'End of lease', 'Office clean', 'Carpet clean', 'Window clean', 'Airbnb turnover'],
+};

@@ -1,0 +1,693 @@
+/**
+ * MRB Cleaning & Services — operations backend (Google Apps Script)
+ *
+ * Everything is stored in the Google account that deploys this script:
+ *   - one Google Sheet  "MRB Cleaning – Operations"  (all data, one tab per area)
+ *   - Drive folder      "MRB Cleaning App"          (Photos, Signatures, Reports)
+ *   - Google Docs       one job report per customer sign-off
+ *   - Google Calendar   "MRB Cleaning Jobs"          (every scheduled job)
+ *
+ * FIRST-TIME SETUP (see README.md for screenshots-level detail):
+ *   1. Paste your OAuth Client ID into GOOGLE_CLIENT_ID below.
+ *   2. Choose setup in the toolbar and click Run. Approve the permissions.
+ *   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
+ *   4. Copy the Web app URL (ends in /exec) into js/config.js on the website.
+ *
+ * "Anyone" only means the URL is reachable. Every request must carry a Google
+ * sign-in token for an email that is listed as Active on the Staff tab.
+ */
+
+const GOOGLE_CLIENT_ID = 'PASTE_YOUR_CLIENT_ID.apps.googleusercontent.com';
+const TZ = 'Australia/Sydney';
+const ROLES = ['owner', 'scheduler', 'teamleader', 'cleaner', 'restocker', 'sales'];
+// Who may submit each in-app form (owner always may).
+const FORM_ROLES = {
+  inspection: ['teamleader'],
+  stock: ['teamleader', 'restocker'],
+  shift: ['teamleader'],
+  service: ['teamleader', 'cleaner'],
+};
+
+const SHEETS = {
+  Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added'],
+  Clients:    ['ClientId', 'Name', 'Phone', 'Email', 'Address', 'Notes', 'Created'],
+  Jobs:       ['JobId', 'Date', 'Start', 'End', 'ClientId', 'ClientName', 'Address', 'Service', 'AssignedEmails',
+               'Status', 'Price', 'Notes', 'CalendarEventId', 'CreatedBy', 'Created', 'Updated'],
+  TimeLog:    ['LogId', 'Email', 'Name', 'JobId', 'Type', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Device'],
+  Photos:     ['PhotoId', 'JobId', 'Kind', 'Email', 'Name', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Caption',
+               'Sha256', 'HashMatches', 'DriveUrl', 'FileId', 'Device'],
+  Reports:    ['ReportId', 'Type', 'Title', 'Site', 'Date', 'Email', 'Name', 'Summary', 'Issues', 'Urgent', 'Data',
+               'PhotoIds', 'DocUrl', 'SignatureUrl', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Device'],
+  Signoffs:   ['SignoffId', 'JobId', 'SignerName', 'SignerRole', 'StaffEmail', 'StaffName', 'Timestamp', 'Lat', 'Lng',
+               'Accuracy', 'Address', 'Comments', 'Rating', 'Sha256', 'SignatureUrl', 'ReportDocUrl', 'Device'],
+  Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated'],
+  StockMoves: ['MoveId', 'ItemId', 'Site', 'Item', 'Change', 'Reason', 'JobId', 'Email', 'Name', 'Timestamp'],
+  Sales:      ['SaleId', 'Date', 'ClientName', 'JobId', 'Description', 'Amount', 'Method', 'Status', 'Email', 'Name', 'Created'],
+};
+// Columns kept as plain text so Sheets does not turn them into dates, times or formulas.
+const TEXT_COLUMNS = { Staff: ['Phone'], Clients: ['Phone'], Jobs: ['Date', 'Start', 'End'], Sales: ['Date'], Reports: ['Date'] };
+const JOB_STATUSES = ['Scheduled', 'In progress', 'Completed', 'Cancelled'];
+
+/* ------------------------------------------------------------------ setup */
+
+function setup() {
+  const props = PropertiesService.getScriptProperties();
+  let root = props.getProperty('ROOT_FOLDER_ID') ? DriveApp.getFolderById(props.getProperty('ROOT_FOLDER_ID')) : null;
+  if (!root) {
+    root = DriveApp.createFolder('MRB Cleaning App');
+    props.setProperty('ROOT_FOLDER_ID', root.getId());
+  }
+  ['PHOTOS', 'SIGNATURES', 'REPORTS'].forEach(function (k) {
+    if (!props.getProperty(k + '_FOLDER_ID')) {
+      const name = k.charAt(0) + k.slice(1).toLowerCase();
+      props.setProperty(k + '_FOLDER_ID', root.createFolder(name).getId());
+    }
+  });
+
+  let ss;
+  if (props.getProperty('SHEET_ID')) {
+    ss = SpreadsheetApp.openById(props.getProperty('SHEET_ID'));
+  } else {
+    ss = SpreadsheetApp.create('MRB Cleaning – Operations');
+    props.setProperty('SHEET_ID', ss.getId());
+    DriveApp.getFileById(ss.getId()).moveTo(root);
+  }
+  ss.setSpreadsheetTimeZone(TZ);
+  Object.keys(SHEETS).forEach(function (name) {
+    const headers = SHEETS[name];
+    const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(headers);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#e8f1fb');
+    }
+    (TEXT_COLUMNS[name] || []).forEach(function (col) {
+      const c = headers.indexOf(col) + 1;
+      sh.getRange(1, c, sh.getMaxRows(), 1).setNumberFormat('@');
+    });
+  });
+  const blank = ss.getSheetByName('Sheet1');
+  if (blank && ss.getSheets().length > 1) ss.deleteSheet(blank);
+
+  if (!props.getProperty('CALENDAR_ID')) {
+    const cal = CalendarApp.createCalendar('MRB Cleaning Jobs', { timeZone: TZ, color: CalendarApp.Color.BLUE });
+    props.setProperty('CALENDAR_ID', cal.getId());
+  }
+
+  const me = Session.getEffectiveUser().getEmail().toLowerCase();
+  if (!rows_('Staff').some(function (s) { return s.email === me; })) {
+    append_('Staff', { email: me, name: 'Owner', roles: 'owner', active: true, added: new Date() });
+  }
+  Logger.log('Setup done.\nSheet: ' + ss.getUrl() + '\nDrive folder: ' + root.getUrl() + '\nOwner: ' + me);
+}
+
+/* ------------------------------------------------------------- web entry */
+
+function doGet() {
+  return json_({ ok: true, app: 'MRB Cleaning backend', time: new Date().toISOString() });
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse(e.postData.contents);
+    const user = authenticate_(body.token);
+    const fn = ACTIONS[body.action];
+    if (!fn) throw new Error('Unknown action: ' + body.action);
+    return json_({ ok: true, data: fn(user, body.data || {}) });
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+const ACTIONS = {
+  me: function (u) { return u; },
+  load: load_,
+  saveJob: saveJob_,
+  setJobStatus: setJobStatus_,
+  saveClient: saveClient_,
+  clock: clock_,
+  geocode: geocode_,
+  uploadPhoto: uploadPhoto_,
+  signoff: signoff_,
+  saveItem: saveItem_,
+  moveStock: moveStock_,
+  saveSale: saveSale_,
+  saveStaff: saveStaff_,
+  submitReport: submitReport_,
+};
+
+/* ------------------------------------------------------------------- auth */
+
+function authenticate_(token) {
+  if (!token) throw new Error('Please sign in.');
+  const cache = CacheService.getScriptCache();
+  const key = 'tok_' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token)).slice(0, 48);
+  let ident = cache.get(key) ? JSON.parse(cache.get(key)) : null;
+  if (!ident) {
+    const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token),
+      { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Your sign-in has expired. Please sign in again.');
+    const info = JSON.parse(res.getContentText());
+    if (info.aud !== GOOGLE_CLIENT_ID) throw new Error('Sign-in was for a different app.');
+    if (String(info.email_verified) !== 'true') throw new Error('Your Google email is not verified.');
+    ident = { email: String(info.email).toLowerCase(), googleName: info.name || '' };
+    const ttl = Math.max(60, Math.min(3000, Number(info.exp) - Math.floor(Date.now() / 1000) - 60));
+    cache.put(key, JSON.stringify(ident), ttl);
+  }
+  const staff = rows_('Staff').filter(function (s) { return s.email === ident.email; })[0];
+  if (!staff || !truthy_(staff.active)) {
+    throw new Error(ident.email + ' is not on the MRB staff list. Ask the owner to add you.');
+  }
+  return { email: staff.email, name: staff.name || ident.googleName || staff.email, roles: parseRoles_(staff.roles) };
+}
+
+function parseRoles_(s) {
+  return String(s || '').toLowerCase().split(/[,;\s]+/).filter(function (r) { return ROLES.indexOf(r) >= 0; });
+}
+function has_(u) {
+  const want = Array.prototype.slice.call(arguments, 1);
+  return u.roles.indexOf('owner') >= 0 || want.some(function (r) { return u.roles.indexOf(r) >= 0; });
+}
+function need_(u) {
+  if (!has_.apply(null, arguments)) throw new Error('Your role is not allowed to do that.');
+}
+
+/* -------------------------------------------------------------- handlers */
+
+function load_(u) {
+  const out = { user: u, statuses: JOB_STATUSES, roles: ROLES };
+  out.staff = rows_('Staff').filter(function (s) { return truthy_(s.active) || has_(u); })
+    .map(function (s) { return { email: s.email, name: s.name, roles: parseRoles_(s.roles), phone: has_(u) ? s.phone : '', active: truthy_(s.active) }; });
+
+  const allJobs = rows_('Jobs');
+  const mine = function (j) { return splitEmails_(j.assignedEmails).indexOf(u.email) >= 0; };
+  out.jobs = has_(u, 'scheduler', 'sales') ? allJobs : allJobs.filter(mine);
+  const jobIds = {};
+  out.jobs.forEach(function (j) { jobIds[j.jobId] = true; });
+
+  out.clients = has_(u, 'scheduler', 'sales') ? rows_('Clients') : [];
+  out.timelog = has_(u, 'scheduler', 'teamleader') ? rows_('TimeLog') : rows_('TimeLog').filter(function (t) { return t.email === u.email; });
+  out.photos = has_(u, 'scheduler') ? rows_('Photos') : rows_('Photos').filter(function (p) { return jobIds[p.jobId]; });
+  out.signoffs = has_(u, 'scheduler', 'sales') ? rows_('Signoffs') : rows_('Signoffs').filter(function (s) { return jobIds[s.jobId]; });
+  out.inventory = has_(u, 'restocker', 'cleaner', 'teamleader') ? rows_('Inventory') : [];
+  out.moves = has_(u, 'restocker', 'teamleader') ? rows_('StockMoves') : [];
+  out.sales = has_(u, 'sales') ? rows_('Sales') : [];
+  out.reports = has_(u, 'scheduler', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
+  out.reports.forEach(function (r) {
+    try { r.data = JSON.parse(r.data || '{}'); } catch (e) { r.data = {}; }
+    r.urgent = truthy_(r.urgent);
+    delete r.device;
+  });
+  if (has_(u, 'teamleader')) {
+    out.photos = out.photos.concat(rows_('Photos').filter(function (p) { return String(p.jobId).indexOf('R-') === 0 && !out.photos.some(function (q) { return q.photoId === p.photoId; }); }));
+  }
+  ['photos', 'signoffs', 'timelog'].forEach(function (k) {
+    out[k].forEach(function (r) {
+      try { r.deviceSummary = JSON.parse(r.device || '{}').summary || ''; } catch (e) { r.deviceSummary = ''; }
+      delete r.device;
+    });
+  });
+  return out;
+}
+
+function saveJob_(u, d) {
+  need_(u, 'scheduler');
+  const j = d.job || {};
+  if (!j.date || !j.clientName) throw new Error('A job needs a date and a client.');
+  if (j.status && JOB_STATUSES.indexOf(j.status) < 0) throw new Error('Unknown status.');
+  return withLock_(function () {
+    let clientId = j.clientId;
+    if (!clientId) {
+      clientId = uid_('C');
+      append_('Clients', { clientId: clientId, name: j.clientName, phone: j.clientPhone || '', email: j.clientEmail || '',
+        address: j.address || '', notes: '', created: new Date() });
+    }
+    const rec = {
+      date: j.date, start: j.start || '', end: j.end || '', clientId: clientId, clientName: j.clientName,
+      address: j.address || '', service: j.service || 'Cleaning', assignedEmails: splitEmails_(j.assignedEmails).join(', '),
+      status: j.status || 'Scheduled', price: num_(j.price), notes: j.notes || '', updated: new Date(),
+    };
+    let saved;
+    if (j.jobId) {
+      const prev = find_('Jobs', 'jobId', j.jobId);
+      if (!prev) throw new Error('Job not found.');
+      rec.calendarEventId = syncCalendar_(Object.assign({}, prev, rec, { jobId: j.jobId }));
+      saved = update_('Jobs', 'jobId', j.jobId, rec);
+    } else {
+      rec.jobId = uid_('J');
+      rec.createdBy = u.email;
+      rec.created = new Date();
+      rec.calendarEventId = syncCalendar_(rec);
+      saved = append_('Jobs', rec);
+    }
+    return cleanRow_(saved);
+  });
+}
+
+function setJobStatus_(u, d) {
+  if (JOB_STATUSES.indexOf(d.status) < 0) throw new Error('Unknown status.');
+  return withLock_(function () {
+    const job = find_('Jobs', 'jobId', d.jobId);
+    if (!job) throw new Error('Job not found.');
+    if (!has_(u, 'scheduler') && splitEmails_(job.assignedEmails).indexOf(u.email) < 0) throw new Error('This job is not assigned to you.');
+    const patch = { status: d.status, updated: new Date() };
+    patch.calendarEventId = syncCalendar_(Object.assign({}, job, patch));
+    return cleanRow_(update_('Jobs', 'jobId', d.jobId, patch));
+  });
+}
+
+function saveClient_(u, d) {
+  need_(u, 'scheduler', 'sales');
+  const c = d.client || {};
+  if (!c.name) throw new Error('Client name is required.');
+  return withLock_(function () {
+    const rec = { name: c.name, phone: c.phone || '', email: c.email || '', address: c.address || '', notes: c.notes || '' };
+    if (c.clientId) return cleanRow_(update_('Clients', 'clientId', c.clientId, rec));
+    rec.clientId = uid_('C');
+    rec.created = new Date();
+    return append_('Clients', rec);
+  });
+}
+
+function clock_(u, d) {
+  if (['in', 'out'].indexOf(d.type) < 0) throw new Error('Clock type must be in or out.');
+  return withLock_(function () {
+    return append_('TimeLog', {
+      logId: uid_('T'), email: u.email, name: u.name, jobId: d.jobId || '', type: d.type, timestamp: new Date(),
+      lat: num_(d.lat), lng: num_(d.lng), accuracy: num_(d.accuracy), address: d.address || '', device: d.device || {},
+    });
+  });
+}
+
+function geocode_(u, d) {
+  try {
+    const r = Maps.newGeocoder().reverseGeocode(Number(d.lat), Number(d.lng));
+    return { address: r.results && r.results.length ? r.results[0].formatted_address : '' };
+  } catch (err) {
+    return { address: '' };
+  }
+}
+
+function uploadPhoto_(u, d) {
+  // A photo belongs either to a job (J-…) or to an in-app report that is being filled in (R-…).
+  let refId, folderName;
+  if (/^R-[\w-]+$/.test(String(d.jobId || ''))) {
+    refId = d.jobId;
+    folderName = refId + ' – ' + (d.site || 'site') + ' ' + (d.formTitle || 'report');
+  } else {
+    const job = jobForWorker_(u, d.jobId);
+    refId = job.jobId;
+    folderName = job.jobId + ' – ' + job.clientName;
+  }
+  const bytes = Utilities.base64Decode(d.image);
+  const serverHash = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes));
+  const stamp = Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss');
+  const blob = Utilities.newBlob(bytes, 'image/jpeg', refId + '_' + (d.kind || 'photo') + '_' + stamp + '.jpg');
+  const file = subfolder_('PHOTOS_FOLDER_ID', folderName).createFile(blob);
+  file.setDescription('MRB geotagged photo. SHA-256 ' + serverHash + '. ' + (d.address || '') + ' (' + d.lat + ', ' + d.lng + ')');
+  return withLock_(function () {
+    return append_('Photos', {
+      photoId: uid_('P'), jobId: refId, kind: d.kind || '', email: u.email, name: u.name, timestamp: new Date(),
+      lat: num_(d.lat), lng: num_(d.lng), accuracy: num_(d.accuracy), address: d.address || '', caption: d.caption || '',
+      sha256: serverHash, hashMatches: serverHash === String(d.sha256 || '').toLowerCase(),
+      driveUrl: file.getUrl(), fileId: file.getId(), device: d.device || {},
+    });
+  });
+}
+
+function signoff_(u, d) {
+  const job = jobForWorker_(u, d.jobId);
+  if (!d.signerName || !d.signature) throw new Error('Signer name and signature are required.');
+  const bytes = Utilities.base64Decode(d.signature);
+  const sigFile = DriveApp.getFolderById(prop_('SIGNATURES_FOLDER_ID'))
+    .createFile(Utilities.newBlob(bytes, 'image/png', job.jobId + '_signature_' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '.png'));
+  const rec = {
+    signoffId: uid_('S'), jobId: job.jobId, signerName: d.signerName, signerRole: d.signerRole || 'Customer',
+    staffEmail: u.email, staffName: u.name, timestamp: new Date(), lat: num_(d.lat), lng: num_(d.lng),
+    accuracy: num_(d.accuracy), address: d.address || '', comments: d.comments || '', rating: num_(d.rating),
+    sha256: String(d.sha256 || ''), signatureUrl: sigFile.getUrl(), device: d.device || {},
+  };
+  rec.reportDocUrl = makeReport_(job, rec, sigFile);
+  return withLock_(function () {
+    append_('Signoffs', rec);
+    const patch = { status: 'Completed', updated: new Date() };
+    patch.calendarEventId = syncCalendar_(Object.assign({}, job, patch));
+    update_('Jobs', 'jobId', job.jobId, patch);
+    const out = cleanRow_(rec);
+    delete out.device;
+    return out;
+  });
+}
+
+function saveItem_(u, d) {
+  need_(u, 'restocker');
+  const it = d.item || {};
+  if (!it.item) throw new Error('Item name is required.');
+  return withLock_(function () {
+    const rec = { site: it.site || '', item: it.item, category: it.category || '', unit: it.unit || 'unit', qty: num_(it.qty), minQty: num_(it.minQty),
+      location: it.location || '', supplier: it.supplier || '', updated: new Date() };
+    if (it.itemId) return cleanRow_(update_('Inventory', 'itemId', it.itemId, rec));
+    rec.itemId = uid_('I');
+    return cleanRow_(append_('Inventory', rec));
+  });
+}
+
+function moveStock_(u, d) {
+  need_(u, 'restocker', 'cleaner', 'teamleader');
+  const change = Number(d.change);
+  if (!change) throw new Error('Enter how many were added or used.');
+  if (change > 0 && !has_(u, 'restocker')) throw new Error('Only restockers can add stock.');
+  return withLock_(function () {
+    const item = find_('Inventory', 'itemId', d.itemId);
+    if (!item) throw new Error('Item not found.');
+    const qty = num_(item.qty) + change;
+    const saved = update_('Inventory', 'itemId', d.itemId, { qty: qty, updated: new Date() });
+    const move = append_('StockMoves', { moveId: uid_('M'), itemId: d.itemId, site: item.site || '', item: item.item, change: change,
+      reason: d.reason || (change > 0 ? 'Restock' : 'Used on job'), jobId: d.jobId || '', email: u.email, name: u.name, timestamp: new Date() });
+    return { item: cleanRow_(saved), move: cleanRow_(move) };
+  });
+}
+
+function saveSale_(u, d) {
+  need_(u, 'sales');
+  const s = d.sale || {};
+  if (!s.date || !s.clientName) throw new Error('A sale needs a date and a client.');
+  return withLock_(function () {
+    const rec = { date: s.date, clientName: s.clientName, jobId: s.jobId || '', description: s.description || '',
+      amount: num_(s.amount), method: s.method || '', status: s.status || 'Unpaid' };
+    if (s.saleId) return cleanRow_(update_('Sales', 'saleId', s.saleId, rec));
+    rec.saleId = uid_('$');
+    rec.email = u.email;
+    rec.name = u.name;
+    rec.created = new Date();
+    return cleanRow_(append_('Sales', rec));
+  });
+}
+
+function saveStaff_(u, d) {
+  need_(u, 'owner');
+  const s = d.staff || {};
+  const email = String(s.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid Google email.');
+  const roles = (Array.isArray(s.roles) ? s.roles : parseRoles_(s.roles)).filter(function (r) { return ROLES.indexOf(r) >= 0; });
+  if (!roles.length) throw new Error('Pick at least one role.');
+  if (email === u.email && (roles.indexOf('owner') < 0 || s.active === false)) throw new Error('You cannot remove your own owner access.');
+  return withLock_(function () {
+    const rec = { name: s.name || email, roles: roles.join(', '), phone: s.phone || '', active: s.active !== false };
+    if (find_('Staff', 'email', email)) update_('Staff', 'email', email, rec);
+    else append_('Staff', Object.assign({ email: email, added: new Date() }, rec));
+    return { email: email, name: rec.name, roles: roles, phone: rec.phone, active: rec.active };
+  });
+}
+
+/**
+ * Saves one in-app form (site inspection, stock count, shift report, service report).
+ * d = { reportId, type, title, site, date, summary, issues, urgent, data, printable, photoIds,
+ *       signature (png base64, optional), makeDoc, counts (stock only), lat, lng, accuracy, address, device }
+ */
+function submitReport_(u, d) {
+  const allowed = FORM_ROLES[d.type];
+  if (!allowed) throw new Error('Unknown form.');
+  need_.apply(null, [u].concat(allowed));
+  if (!/^R-[\w-]+$/.test(String(d.reportId || ''))) throw new Error('Missing report reference.');
+  if (!d.site || !d.date) throw new Error('Site and date are required.');
+  if (find_('Reports', 'reportId', d.reportId)) throw new Error('This report was already submitted.');
+
+  let sigFile = null;
+  if (d.signature) {
+    sigFile = DriveApp.getFolderById(prop_('SIGNATURES_FOLDER_ID')).createFile(
+      Utilities.newBlob(Utilities.base64Decode(d.signature), 'image/png', d.reportId + '_signature.png'));
+  }
+  const rec = {
+    reportId: d.reportId, type: d.type, title: d.title || d.type, site: d.site, date: d.date, email: u.email, name: u.name,
+    summary: String(d.summary || '').slice(0, 500), issues: num_(d.issues), urgent: !!d.urgent, data: d.data || {},
+    photoIds: (d.photoIds || []).join(', '), docUrl: '', signatureUrl: sigFile ? sigFile.getUrl() : '', timestamp: new Date(),
+    lat: num_(d.lat), lng: num_(d.lng), accuracy: num_(d.accuracy), address: d.address || '', device: d.device || {},
+  };
+  if (d.makeDoc) rec.docUrl = buildReportDoc_(rec, d.printable || [], sigFile);
+
+  return withLock_(function () {
+    append_('Reports', rec);
+    if (d.type === 'stock') applyStockCount_(u, d.site, d.counts || [], d.reportId);
+    const out = cleanRow_(rec);
+    delete out.device;
+    return out;
+  });
+}
+
+function applyStockCount_(u, site, counts, reportId) {
+  const inv = rows_('Inventory');
+  counts.forEach(function (c) {
+    if (c.qty === '' || c.qty === null || c.qty === undefined || !isFinite(Number(c.qty))) return;
+    const qty = Number(c.qty);
+    const it = inv.filter(function (i) { return i.site === site && String(i.item).toLowerCase() === String(c.item).toLowerCase(); })[0];
+    let itemId, prev = 0;
+    if (it) {
+      itemId = it.itemId;
+      prev = num_(it.qty);
+      update_('Inventory', 'itemId', itemId, { qty: qty, updated: new Date() });
+    } else {
+      itemId = uid_('I');
+      append_('Inventory', { itemId: itemId, site: site, item: c.item, category: c.category || '', unit: c.unit || 'unit',
+        qty: qty, minQty: num_(c.minQty), location: site, supplier: '', updated: new Date() });
+    }
+    if (qty !== prev) {
+      append_('StockMoves', { moveId: uid_('M'), itemId: itemId, site: site, item: c.item, change: qty - prev,
+        reason: 'Stock count ' + reportId, jobId: '', email: u.email, name: u.name, timestamp: new Date() });
+    }
+  });
+}
+
+// Turns the form's printable outline into a Google Doc laid out like the MR. B templates.
+function buildReportDoc_(rec, printable, sigFile) {
+  const doc = DocumentApp.create(rec.title + ' – ' + rec.site + ' – ' + rec.date);
+  const body = doc.getBody();
+  body.setMarginTop(36).setMarginBottom(36);
+  body.appendParagraph('MR. B CLEANING & SERVICES PTY LTD').setHeading(DocumentApp.ParagraphHeading.SUBTITLE);
+  body.appendParagraph(rec.title).setHeading(DocumentApp.ParagraphHeading.TITLE);
+  body.appendParagraph(rec.site + ' · ' + rec.date + ' · prepared by ' + rec.name + ' · ' + rec.reportId).setFontSize(9);
+  const photoBlob = function (fileId) {
+    try { return DriveApp.getFileById(fileId).getBlob(); } catch (e) { return null; }
+  };
+  const sizeImg = function (img, w) {
+    const ow = img.getWidth();
+    img.setWidth(w).setHeight(Math.round(img.getHeight() * w / ow));
+  };
+  const styleTable = function (t, header) {
+    t.setFontSize(9);
+    if (header && t.getNumRows()) t.getRow(0).editAsText().setBold(true);
+  };
+  printable.forEach(function (blk, i) {
+    body.appendParagraph((i + 1) + '  ' + blk.heading).setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    if (blk.note) body.appendParagraph(String(blk.note)).setItalic(true).setFontSize(9);
+    if (blk.rows && blk.rows.length) {
+      styleTable(body.appendTable(blk.rows.map(function (r) { return [String(r[0]), String(r[1] == null ? '' : r[1])]; })), false);
+    }
+    (blk.tables || (blk.table ? [blk.table] : [])).forEach(function (tb) {
+      if (!tb.rows || !tb.rows.length) return;
+      const data = [tb.head].concat(tb.rows).map(function (r) { return r.map(function (c) { return String(c == null ? '' : c); }); });
+      styleTable(body.appendTable(data), true);
+    });
+    (blk.pairs || []).forEach(function (p, n) {
+      const t = body.appendTable([['BEFORE PHOTO ' + (n + 1), 'AFTER PHOTO ' + (n + 1)], ['', ''], [String(p.left || ''), String(p.right || '')]]);
+      styleTable(t, true);
+      [p.before, p.after].forEach(function (id, col) {
+        const b = id && photoBlob(id);
+        if (b) sizeImg(t.getCell(1, col).appendImage(b), 220);
+      });
+    });
+    (blk.photos || []).forEach(function (p) {
+      const b = photoBlob(p.fileId);
+      if (b) sizeImg(body.appendImage(b), 380);
+      body.appendParagraph(String(p.caption || '')).setFontSize(8);
+    });
+  });
+  if (sigFile) {
+    body.appendParagraph('Signature').setHeading(DocumentApp.ParagraphHeading.HEADING3);
+    try { sizeImg(body.appendImage(sigFile.getBlob()), 240); } catch (e) { /* ignore */ }
+  }
+  body.appendParagraph('Submitted ' + Utilities.formatDate(new Date(), TZ, 'd MMM yyyy HH:mm z') + ' at ' + (rec.address || '') +
+    ' (' + rec.lat + ', ' + rec.lng + ' ±' + rec.accuracy + ' m) · device ' + ((rec.device && rec.device.summary) || '')).setFontSize(8).setItalic(true);
+  doc.saveAndClose();
+  const folder = subfolder_('REPORTS_FOLDER_ID', rec.site);
+  DriveApp.getFileById(doc.getId()).moveTo(folder);
+  return doc.getUrl();
+}
+
+/* --------------------------------------------------------- google extras */
+
+function syncCalendar_(job) {
+  const calId = prop_('CALENDAR_ID');
+  const cal = calId ? CalendarApp.getCalendarById(calId) : null;
+  if (!cal) return job.calendarEventId || '';
+  let ev = null;
+  if (job.calendarEventId) {
+    try { ev = cal.getEventById(job.calendarEventId); } catch (e) { ev = null; }
+  }
+  if (job.status === 'Cancelled') {
+    if (ev) ev.deleteEvent();
+    return '';
+  }
+  const start = Utilities.parseDate(job.date + ' ' + (job.start || '09:00'), TZ, 'yyyy-MM-dd HH:mm');
+  let end = Utilities.parseDate(job.date + ' ' + (job.end || job.start || '11:00'), TZ, 'yyyy-MM-dd HH:mm');
+  if (end <= start) end = new Date(start.getTime() + 2 * 3600 * 1000);
+  const staff = rows_('Staff');
+  const names = splitEmails_(job.assignedEmails).map(function (e) {
+    const s = staff.filter(function (x) { return x.email === e; })[0];
+    return s ? s.name : e;
+  });
+  const title = (job.status === 'Completed' ? '✓ ' : '') + (job.service || 'Cleaning') + ' – ' + job.clientName;
+  const desc = 'Job ' + (job.jobId || '') + '\nStatus: ' + (job.status || 'Scheduled') + '\nStaff: ' + (names.join(', ') || 'unassigned') +
+    (job.price ? '\nPrice: $' + job.price : '') + (job.notes ? '\n\n' + job.notes : '');
+  if (ev) {
+    ev.setTitle(title);
+    ev.setTime(start, end);
+    ev.setLocation(job.address || '');
+    ev.setDescription(desc);
+  } else {
+    ev = cal.createEvent(title, start, end, { location: job.address || '', description: desc });
+  }
+  return ev.getId();
+}
+
+function makeReport_(job, so, sigFile) {
+  const doc = DocumentApp.create('Job report ' + job.jobId + ' – ' + job.clientName);
+  const body = doc.getBody();
+  body.appendParagraph('MR. B CLEANING & SERVICES PTY LTD').setHeading(DocumentApp.ParagraphHeading.SUBTITLE);
+  body.appendParagraph('Cleaning Service Report – customer sign-off').setHeading(DocumentApp.ParagraphHeading.TITLE);
+  const fmt = function (d) { return Utilities.formatDate(d instanceof Date ? d : new Date(d), TZ, 'EEE d MMM yyyy, HH:mm:ss z'); };
+  body.appendTable([
+    ['Job', job.jobId], ['Client', job.clientName], ['Address', job.address || ''], ['Service', job.service || ''],
+    ['Scheduled', job.date + ' ' + (job.start || '') + (job.end ? '–' + job.end : '')], ['Staff', job.assignedEmails || ''],
+  ]);
+
+  body.appendParagraph('Photos').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+  const photos = rows_('Photos').filter(function (p) { return p.jobId === job.jobId; });
+  if (!photos.length) body.appendParagraph('No photos were taken for this job.');
+  photos.forEach(function (p) {
+    try {
+      const img = body.appendImage(DriveApp.getFileById(p.fileId).getBlob());
+      const w = img.getWidth();
+      img.setWidth(420).setHeight(Math.round(img.getHeight() * 420 / w));
+    } catch (e) { /* skip unreadable image */ }
+    body.appendParagraph(fmt(p.timestamp) + ' · ' + p.name + ' · ' + p.address + ' (' + p.lat + ', ' + p.lng + ' ±' + p.accuracy + ' m)' +
+      (p.caption ? ' · ' + p.caption : '') + '\nSHA-256 ' + p.sha256).setFontSize(9);
+  });
+
+  body.appendParagraph('Sign-off').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+  const dev = so.device || {};
+  body.appendTable([
+    ['Signed by', so.signerName + ' (' + so.signerRole + ')'], ['Staff', so.staffName + ' <' + so.staffEmail + '>'],
+    ['Signed at', fmt(so.timestamp)], ['Location', (so.address || '') + ' (' + so.lat + ', ' + so.lng + ' ±' + so.accuracy + ' m)'],
+    ['Rating', so.rating ? so.rating + ' / 5' : ''], ['Comments', so.comments || ''],
+    ['Device', dev.summary || ''], ['Device ID', dev.deviceId || ''], ['Browser', dev.userAgent || ''],
+    ['Screen / language / time zone', [dev.screen, dev.language, dev.timezone].filter(String).join(' · ')],
+    ['Integrity (SHA-256)', so.sha256 || ''],
+  ]);
+  try {
+    const sig = body.appendImage(sigFile.getBlob());
+    const w = sig.getWidth();
+    sig.setWidth(300).setHeight(Math.round(sig.getHeight() * 300 / w));
+  } catch (e) { /* ignore */ }
+  doc.saveAndClose();
+  DriveApp.getFileById(doc.getId()).moveTo(DriveApp.getFolderById(prop_('REPORTS_FOLDER_ID')));
+  return doc.getUrl();
+}
+
+/* ----------------------------------------------------------------- utils */
+
+let SS_ = null;
+function ss_() {
+  if (!SS_) SS_ = SpreadsheetApp.openById(prop_('SHEET_ID'));
+  return SS_;
+}
+function prop_(k) {
+  const v = PropertiesService.getScriptProperties().getProperty(k);
+  if (!v && k === 'SHEET_ID') throw new Error('The backend is not set up yet. Run setup() in Apps Script.');
+  return v;
+}
+function key_(h) { return h.charAt(0).toLowerCase() + h.slice(1); }
+function cell_(h, v) {
+  if (v instanceof Date) {
+    if (h === 'date') return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+    if (h === 'start' || h === 'end') return Utilities.formatDate(v, TZ, 'HH:mm');
+    return v.toISOString();
+  }
+  return v;
+}
+function val_(v) {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'object' && !(v instanceof Date)) return JSON.stringify(v);
+  if (typeof v === 'string' && /^[=+\-@]/.test(v)) return "'" + v; // stop formula injection
+  return v;
+}
+function rows_(name) {
+  const vals = ss_().getSheetByName(name).getDataRange().getValues();
+  const head = vals.shift().map(key_);
+  return vals.filter(function (r) { return r.some(function (c) { return c !== ''; }); }).map(function (r) {
+    const o = {};
+    head.forEach(function (h, j) { o[h] = cell_(h, r[j]); });
+    if (o.email) o.email = String(o.email).toLowerCase();
+    return o;
+  });
+}
+function find_(name, idKey, id) {
+  return rows_(name).filter(function (r) { return String(r[idKey]) === String(id); })[0] || null;
+}
+function append_(name, obj) {
+  const sh = ss_().getSheetByName(name);
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  sh.appendRow(head.map(function (h) { return val_(obj[key_(h)]); }));
+  return obj;
+}
+function update_(name, idKey, id, patch) {
+  const sh = ss_().getSheetByName(name);
+  const data = sh.getDataRange().getValues();
+  const head = data[0].map(key_);
+  const col = head.indexOf(idKey);
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][col]).toLowerCase() === String(id).toLowerCase()) {
+      const row = head.map(function (h, j) { return val_(h in patch ? patch[h] : data[i][j]); });
+      sh.getRange(i + 1, 1, 1, head.length).setValues([row]);
+      const o = {};
+      head.forEach(function (h, j) { o[h] = cell_(h, h in patch ? patch[h] : data[i][j]); });
+      return o;
+    }
+  }
+  return null;
+}
+function cleanRow_(o) {
+  const out = {};
+  Object.keys(o || {}).forEach(function (k) { out[k] = cell_(k, o[k]); });
+  return out;
+}
+function jobForWorker_(u, jobId) {
+  const job = find_('Jobs', 'jobId', jobId);
+  if (!job) throw new Error('Job not found.');
+  if (!has_(u, 'scheduler') && splitEmails_(job.assignedEmails).indexOf(u.email) < 0) throw new Error('This job is not assigned to you.');
+  return job;
+}
+function subfolder_(propKey, name) {
+  const parent = DriveApp.getFolderById(prop_(propKey));
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+function splitEmails_(s) {
+  return (Array.isArray(s) ? s : String(s || '').split(/[,;\s]+/)).map(function (e) { return String(e).trim().toLowerCase(); }).filter(String);
+}
+function uid_(p) {
+  return p + '-' + Utilities.formatDate(new Date(), TZ, 'yyMMdd') + '-' + Utilities.getUuid().slice(0, 5).toUpperCase();
+}
+function num_(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+function truthy_(v) { return v === true || String(v).toLowerCase() === 'true' || v === 1 || String(v).toLowerCase() === 'yes'; }
+function hex_(bytes) {
+  return bytes.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
