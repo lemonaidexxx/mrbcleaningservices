@@ -65,7 +65,7 @@
       cautions: ['Record the actual site condition.', 'Do not mark incomplete work as completed.', 'Report urgent safety issues to management straight away.'],
       sections: [
         { title: 'Inspection details', fields: [
-          { id: 'teamLeader', type: 'text', label: 'Team Leader', default: 'me', readonly: true },
+          { id: 'teamLeader', type: 'radio', label: 'Team Leader full name', optionsFrom: 'teamLeaders', default: 'me', required: true },
           { id: 'site', type: 'radio', label: 'Site / client', optionsFrom: 'sites', required: true },
           { id: 'date', type: 'date', label: 'Shift date', default: 'today', required: true },
           { id: 'inspectionType', type: 'radio', label: 'Inspection type', options: ['Pre-start', 'Closing Inspection'], required: true },
@@ -106,7 +106,7 @@
       cautions: ['Count what is actually on hand.', 'Record damaged items and what needs replacing.'],
       sections: [
         { title: 'Count details', fields: [
-          { id: 'teamLeader', type: 'text', label: 'Team Leader', default: 'me', readonly: true },
+          { id: 'teamLeader', type: 'radio', label: 'Team Leader full name', optionsFrom: 'teamLeaders', default: 'me', required: true },
           { id: 'site', type: 'radio', label: 'Site / client', optionsFrom: 'sites', required: true },
           { id: 'date', type: 'date', label: 'Stock count date', default: 'today', required: true },
         ] },
@@ -142,6 +142,7 @@
           { id: 'start', type: 'time', label: 'Start time' },
           { id: 'finish', type: 'time', label: 'Finish time', default: 'now' },
           { id: 'supervisor', type: 'text', label: 'Supervisor', default: 'me', readonly: true },
+          { id: 'reportRef', type: 'text', label: 'Report number', hint: 'Optional' },
           { id: 'weather', type: 'text', label: 'Weather if relevant' },
         ] },
         { title: 'Shift Status Summary', note: 'Complete first so management can scan the report quickly.', fields: [
@@ -224,6 +225,7 @@
           { id: 'completedBy', type: 'text', label: 'Completed by', default: 'me', readonly: true },
           { id: 'position', type: 'text', label: 'Position', default: 'Site Supervisor' },
           { id: 'handoverTo', type: 'text', label: 'Handover received by (full name)' },
+          { id: 'handoverAt', type: 'datetime-local', label: 'Received at' },
           { id: 'signature', type: 'signature', label: 'Signature', required: true },
         ] },
       ],
@@ -290,6 +292,7 @@
           { id: 'date', type: 'date', label: 'Report date', default: 'today', required: true },
           { id: 'period', type: 'text', label: 'Shift / period', hint: 'Start – Finish' },
           { id: 'supervisor', type: 'text', label: 'Supervisor', default: 'me' },
+          { id: 'reportRef', type: 'text', label: 'Report ID', hint: 'Optional' },
           { id: 'preparedBy', type: 'text', label: 'Prepared by', default: 'me', readonly: true },
           { id: 'clientEmail', type: 'text', label: 'Client email', hint: 'For sending the report', email: true },
         ] },
@@ -301,7 +304,7 @@
         ] },
         { title: 'Scheduled Work Status', note: 'Summarise checklist outcomes; only explain incomplete or missed tasks.', fields: [
           { id: 'scheduled', type: 'table', label: 'Scheduled work', fixedRows: true, prefillRows: [{ frequency: 'Daily' }, { frequency: 'Weekly' }, { frequency: 'Monthly' }], columns: [
-            { id: 'frequency', label: 'Task frequency', readonly: true }, { id: 'status', label: 'Status', type: 'select', options: ['Done', 'Partial', 'Missed', 'Not due'] },
+            { id: 'frequency', label: 'Task frequency', readonly: true }, { id: 'status', label: 'Status', type: 'select', options: ['Done', 'Partial', 'Missed', 'Not due'], optionsBy: { col: 'frequency', map: { Daily: ['Done', 'Partial', 'Missed'], Weekly: ['Done', 'Missed', 'Not due'], Monthly: ['Done', 'Missed', 'Not due'] } } },
             { id: 'details', label: 'Details / missed work' }] },
         ] },
         { title: 'Quality & Site Condition', fields: [
@@ -336,6 +339,8 @@
         ] },
         { title: 'Issue Photo Reference (Optional)', note: 'Attach only relevant photos of damage, incomplete work or concerns.', fields: [
           { id: 'issuePhotos', type: 'photos', kind: 'issue', label: 'Issue photos' },
+          { id: 'photoRefs', type: 'table', label: 'Photo reference', rows: 0, addLabel: 'Add photo reference', columns: [
+            { id: 'ref', label: 'Photo reference' }, { id: 'location', label: 'Location / description' }, { id: 'related', label: 'Related issue' }] },
         ] },
       ],
       makeDoc: () => true,
@@ -440,6 +445,7 @@
 
   function options(f, st) {
     if (f.optionsFrom === 'sites') return cfg.SITES;
+    if (f.optionsFrom === 'teamLeaders') return [...new Set([st.ctx.me.name].concat(st.ctx.teamLeaderNames ? st.ctx.teamLeaderNames() : []))];
     return f.options || [];
   }
 
@@ -448,7 +454,7 @@
     const ph = f.hint ? ` placeholder="${esc(f.hint)}"` : '';
     const name = 'f_' + f.id;
     switch (f.type) {
-      case 'text': case 'date': case 'time': case 'number': {
+      case 'text': case 'date': case 'time': case 'number': case 'datetime-local': {
         const list = f.list ? ` list="dl_${f.id}"` : '';
         const dl = f.list ? `<datalist id="dl_${f.id}">${st.ctx.sitesAndClients().map((s) => `<option>${esc(s)}</option>`).join('')}</datalist>` : '';
         return `<label data-field="${f.id}">${esc(f.label)}${req}<input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}${ph}></label>${dl}`;
@@ -458,7 +464,7 @@
       case 'select':
         return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}">${options(f, st).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`;
       case 'radio':
-        return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}"><option value="">Select…</option>${options(f, st).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`;
+        return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}"><option value="">Select…</option>${options(f, st).map((o) => `<option ${f.default && o === defaultValue(f, st) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
       case 'checks':
         return `<fieldset data-field="${f.id}" class="opts"><legend>${esc(f.label)}${req}</legend><div class="opt-row">${options(f, st).map((o) =>
           `<label class="opt"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
@@ -497,7 +503,7 @@
     return `<tr data-row>${f.columns.map((c) => {
       const v = r[c.id] == null ? '' : r[c.id];
       if (c.computed) return `<td><output data-col="${c.id}">${esc(v)}</output></td>`;
-      if (c.type === 'select') return `<td><select data-col="${c.id}"><option value=""></option>${c.options.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`;
+      if (c.type === 'select') return `<td><select data-col="${c.id}"><option value=""></option>${((c.optionsBy && c.optionsBy.map[r[c.optionsBy.col]]) || c.options).map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`;
       if (c.type === 'staff') return `<td><input data-col="${c.id}" list="dl_staff" value="${esc(v)}"><datalist id="dl_staff">${st.ctx.staffNames().map((n) => `<option>${esc(n)}</option>`).join('')}</datalist></td>`;
       if (c.type === 'stockItem') return `<td><input data-col="${c.id}" list="dl_stock" value="${esc(v)}"><datalist id="dl_stock">${STOCK_ITEMS.map((n) => `<option>${esc(n.item)}</option>`).join('')}</datalist></td>`;
       return `<td><input data-col="${c.id}" type="${c.type || 'text'}" value="${esc(v)}" ${c.type === 'number' ? 'min="0"' : ''} ${c.readonly ? 'readonly class="ro"' : ''}></td>`;
@@ -607,7 +613,7 @@
       if (!Array.isArray(val) || (!val.length && !f.fixedRows)) return;
       const tb = F.querySelector(`[data-field="${f.id}"] tbody`);
       tb.innerHTML = val.map((r) => rowHtml(f, r, st)).join('');
-    } else if (['text', 'textarea', 'date', 'time', 'number', 'select'].includes(f.type)) {
+    } else if (['text', 'textarea', 'date', 'time', 'number', 'select', 'datetime-local'].includes(f.type)) {
       const el = F.querySelector(`[name="${n}"]`); if (el && !el.readOnly && val !== '') el.value = val;
     }
   }
@@ -755,7 +761,7 @@
           case 'table': blk.tables.push({ head: f.columns.map((c) => c.label), rows: val.length ? val.map((r) => f.columns.map((c) => r[c.id])) : [f.columns.map((c, i) => (i ? '' : 'None'))] }); break;
           case 'photos': val.forEach((p) => blk.photos.push({ fileId: p.fileId, caption: `${f.label} · ${p.address || ''} · ${new Date(p.timestamp || Date.now()).toLocaleString(cfg.LOCALE)}` })); break;
           case 'pairs': val.forEach((p) => blk.pairs.push({ before: p.before && p.before.fileId, after: p.after && p.after.fileId, left: `${f.left}: ${p.left}`, right: `${f.right}: ${p.right}` })); break;
-          default: blk.rows.push([f.label, val || '—']);
+          default: blk.rows.push([f.label, (f.type === 'datetime-local' ? String(val || '').replace('T', ' ') : val) || '—']);
         }
       });
       out.push(blk);

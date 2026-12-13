@@ -791,6 +791,7 @@
       me: me(), modal, closeModal, toast, run,
       onShiftNames: () => workingNow().map((w) => w.name),
       staffNames: () => S.data.staff.filter((s) => s.active).map((s) => s.name),
+      teamLeaderNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => r === 'teamleader' || r === 'supervisor')).map((s) => s.name).sort(),
       sitesAndClients: () => [...new Set(cfg.SITES.concat(S.data.clients.map((c) => c.name)))],
       inventory: () => S.data.inventory,
       reports: () => S.data.reports,
