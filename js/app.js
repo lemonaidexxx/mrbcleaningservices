@@ -656,9 +656,8 @@
       return `
         <div class="page-head"><h1 class="page-title">Stock</h1><div class="row">
           ${has('teamleader', 'restocker', 'admin') ? '<button class="btn ghost" data-act="open-form" data-form="stock">Stock count</button>' : ''}
+          <button class="btn ghost" data-act="stock-history">Stock history</button>
           ${has('restocker') ? '<button class="btn" data-act="edit-item">+ New item</button>' : ''}</div></div>
-        <div class="row site-tabs"><button class="chip ${S.stockTab !== 'history' ? 'on' : ''}" data-act="stock-tab" data-tab="levels">Levels</button><button class="chip ${S.stockTab === 'history' ? 'on' : ''}" data-act="stock-tab" data-tab="history">History</button></div>
-        ${S.stockTab === 'history' ? stockHistory(sites) : `
         <div class="row site-tabs">${sites.map((s) => `<button class="chip ${s === S.stockSite ? 'on' : ''}" data-act="stock-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>
         <div class="kpis">${kpi('Items', inv.length, '')}${kpi('Low', low.length, '', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? r.name : ''; })())}</div>
         ${low.length ? `<section class="card warn-card"><h2>Restock</h2><ul class="list">${low.map((i) => `<li><div class="grow"><strong>${esc(i.item)}</strong>${levelBar(i)}${i.flagged ? `<small class="flag-note">⚑ ${esc(i.flaggedBy || 'Flagged')}${i.flaggedAt ? ' · ' + esc(niceTime(i.flaggedAt)) : ''}</small>` : ''}</div><div class="row-actions">${flagBtn(i)}${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button>` : ''}</div></li>`).join('')}</ul></section>` : ''}
@@ -667,7 +666,7 @@
             <td class="lvl-cell">${levelBar(i)}</td>
             <td class="row-actions"><button class="btn sm ghost" data-act="use" data-id="${esc(i.itemId)}" aria-label="Use one ${esc(i.item)}">−1</button>${flagBtn(i)}${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button><button class="btn sm ghost" data-act="edit-item" data-id="${esc(i.itemId)}">Edit</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No items yet.</td></tr>'}
         </tbody></table></div></section>
-        <section class="card"><h2>History</h2>${siteMoves.length ? `<ul class="list">${siteMoves.slice(S.allMoves ? 0 : -15).reverse().map(moveLine).join('')}</ul>${siteMoves.length > 15 ? `<button class="link-btn" data-act="all-moves">${S.allMoves ? 'Show less' : 'Show all ' + siteMoves.length}</button>` : ''}` : '<p class="empty">Nothing added or used yet.</p>'}</section>`}`;
+        <section class="card"><h2>Recent changes</h2>${siteMoves.length ? `<ul class="list">${siteMoves.slice(S.allMoves ? 0 : -15).reverse().map(moveLine).join('')}</ul>${siteMoves.length > 15 ? `<button class="link-btn" data-act="all-moves">${S.allMoves ? 'Show less' : 'Show all ' + siteMoves.length}</button>` : ''}` : '<p class="empty">Nothing added or used yet.</p>'}<p><button class="btn ghost" data-act="stock-history">Full stock history</button></p></section>`;
     },
 
     sales() {
@@ -1147,7 +1146,7 @@
       restock: () => moveForm(S.data.inventory.find((i) => i.itemId === id), 1),
       flag: () => run('Saving…', async () => { const it = S.data.inventory.find((i) => i.itemId === id); const r = await API.call('flagStock', { itemId: id, on: !it.flagged }); applyMove(r); render(); toast(r.item.flagged ? 'Flagged as running low' : 'Flag cleared'); }),
       'all-moves': () => { S.allMoves = !S.allMoves; render(); },
-      'hist-all': () => { S.histAll = true; render(); },
+      'hist-all': () => { S.histAll = true; refreshHistory(); },
       use: () => run('Saving…', async () => { const r = await API.call('moveStock', { itemId: id, change: -1, reason: 'Used' }); applyMove(r); render(); }),
       'use-stock': () => moveForm(null, -1, b.dataset.job),
       'edit-sale': () => saleForm(S.data.sales.find((s) => s.saleId === id), b.dataset.job),
@@ -1155,7 +1154,7 @@
       'edit-staff': () => staffForm(S.data.staff.find((s) => s.email === b.dataset.email)),
       'open-form': () => openForm(b.dataset.form, b.dataset.preset),
       'submit-work': () => openForm('service', null, S.data.jobs.find((x) => x.jobId === b.dataset.job)),
-      'stock-tab': () => { S.stockTab = b.dataset.tab; render(); },
+      'stock-history': () => { S.histAll = false; modal('Stock history', `<div data-hist-body>${stockHistory(stockSites())}</div>`, { wide: true, noFocus: true }); },
       'stock-filter': () => {},
       'open-report': () => openReport(id),
       'stock-site': () => { S.stockSite = b.dataset.site; render(); },
@@ -1187,6 +1186,8 @@
 
   // Every stock change: who added, used, counted or flagged what, where and when.
   const moveKind = (m) => { const n = Number(m.change); return !n ? 'flag' : /^Stock count/.test(m.reason || '') ? 'count' : n > 0 ? 'added' : 'used'; };
+  const stockSites = () => [...new Set(cfg.SITES.concat(S.data.inventory.map((i) => i.site).filter(Boolean)))];
+  function refreshHistory() { const box = document.querySelector('[data-hist-body]'); if (box) box.innerHTML = stockHistory(stockSites()); }
   function stockHistory(sites) {
     const F = S.hist = S.hist || { site: '', who: '', item: '', kind: '', from: '', to: '' };
     const siteOf = (m) => m.site || (S.data.inventory.find((x) => x.itemId === m.itemId) || {}).site || '';
@@ -1197,7 +1198,7 @@
     const kinds = { added: 'Added', used: 'Used', count: 'Counted', flag: 'Flagged' };
     const sum = (k) => list.filter((m) => moveKind(m) === k).reduce((a, m) => a + Math.abs(Number(m.change)), 0);
     const shown = list.slice(0, S.histAll ? list.length : 100);
-    return `<section class="card"><h2>Stock history</h2>
+    return `<section>
       <form class="hist-filters" data-hist>
         <label>Site<select name="site">${opts(sites, F.site, 'All sites')}</select></label>
         <label>Person<select name="who">${opts(all.map((m) => m.name), F.who, 'Everyone')}</select></label>
@@ -1264,7 +1265,7 @@
     if (!f) return;
     S.hist = Object.assign(S.hist || {}, { [e.target.name]: e.target.value });
     S.histAll = false;
-    render();
+    refreshHistory();
   });
   // Show "Draft saved" on the form buttons once a closed form's draft is stored.
   window.addEventListener('mrb-draft', () => { if (!document.querySelector('.modal-wrap')) render(); });
