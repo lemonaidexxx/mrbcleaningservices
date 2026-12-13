@@ -82,9 +82,14 @@
 
   function initGoogle() {
     const go = () => {
-      google.accounts.id.initialize({ client_id: cfg.GOOGLE_CLIENT_ID, callback: (r) => startSession(r.credential), auto_select: true, cancel_on_tap_outside: false });
-      google.accounts.id.renderButton($('#gsi-btn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with' });
-      google.accounts.id.prompt();
+      // No One Tap / auto-select: staff often have several Google accounts
+      // (work + business) and must pick the right one themselves.
+      if (!window.__gsiInit) {
+        google.accounts.id.initialize({ client_id: cfg.GOOGLE_CLIENT_ID, callback: (r) => startSession(r.credential), auto_select: false });
+        window.__gsiInit = true;
+      }
+      google.accounts.id.disableAutoSelect();
+      const el = $('#gsi-btn'); if (el) google.accounts.id.renderButton(el, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with' });
     };
     if (window.google && google.accounts) return go();
     const s = document.createElement('script');
@@ -97,13 +102,23 @@
   }
 
   async function startSession(credential) {
+    if (S.starting) return;               // ignore a second sign-in while one is loading
+    S.starting = true;
     if (credential) { API.setToken(credential); sessionStorage.setItem('mrb_token', credential); }
-    await run('Loading…', async () => {
+    const card = $('.login-card');
+    if (card) card.insertAdjacentHTML('beforeend', '<p class="muted small" id="signing-in">Signing you in… this can take up to 10 seconds.</p>');
+    let err = null;
+    try {
       S.data = await API.call('load');
       S.view = S.view || defaultView();
       render();
-    });
-    if (!S.data) showLogin();
+    } catch (e) {
+      err = e.message || String(e);
+      S.data = null;
+      sessionStorage.removeItem('mrb_token');
+      API.setToken(null);
+    } finally { S.starting = false; }
+    if (!S.data) showLogin(err ? err + ' If you have more than one Google account, sign in again and choose the right one.' : '');
   }
 
   function signOut() {
