@@ -82,7 +82,7 @@
     app.innerHTML = `<div class="login">
       <div class="login-card">
         <img src="assets/logo.png" alt="MRB Cleaning & Services logo" class="login-logo">
-        <h1>Staff portal</h1>
+        <h1>MR. B Portal</h1>
         <p class="muted">${esc(cfg.BUSINESS.name)}</p>
         ${msg ? `<p class="alert">${esc(msg)}</p>` : ''}
         ${demo ? `<div class="demo-note"><strong>Demo mode.</strong> The app isn't connected to Google yet, so it uses sample data saved only in this browser. Pick a person to see their dashboard.</div>
@@ -262,13 +262,14 @@
     app.innerHTML = `
       ${S.full ? `<div class="preview-bar" role="status"><span>Previewing as <strong>${esc(u.name)}</strong> · ${esc(u.roles.map(roleLabel).join(', '))}. This is what they see; nothing is saved.</span>
         <button class="btn sm" data-act="exit-preview">Exit preview</button></div>` : ''}
-      <div class="shell">
+      <div class="shell${localStorage.getItem('mrb_rail_min') === '1' ? ' rail-min' : ''}">
         <nav class="rail" aria-label="Sections">
-          <div class="rail-logo"><img src="assets/logo.png" alt=""><span>MRB <b>Staff</b></span></div>
-          ${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}" ${t.id === view ? 'aria-current="page"' : ''}>${ICON[t.id] || ''}<span class="tl">${esc(t.label)}</span></button>`).join('')}
+          <div class="rail-logo"><img src="assets/logo.png" alt=""><span>MR. B <b>Portal</b></span>
+            <button type="button" class="rail-toggle" data-act="toggle-rail" aria-label="Collapse or expand the menu" title="Collapse / expand menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path class="chev" d="M15.5 10l-2 2 2 2"/></svg></button></div>
+          ${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}" ${t.id === view ? 'aria-current="page"' : ''} title="${esc(t.label)}">${ICON[t.id] || ''}<span class="tl">${esc(t.label)}</span></button>`).join('')}
           <div class="rail-foot">
-            <button class="tab" data-act="refresh">${ICON.refresh}<span class="tl">Reload data</span></button>
-            <button class="tab" data-act="signout">${ICON.signout}<span class="tl">Sign out</span></button>
+            <button class="tab" data-act="refresh" title="Reload data">${ICON.refresh}<span class="tl">Reload data</span></button>
+            <button class="tab" data-act="signout" title="Sign out">${ICON.signout}<span class="tl">Sign out</span></button>
           </div>
         </nav>
         <div class="panel">
@@ -1041,6 +1042,11 @@
       'exit-preview': () => exitPreview(),
       'preview-role': () => enterPreview(b.dataset.key),
       'ask-feedback': () => askFeedbackForm(),
+      'toggle-rail': () => {
+        const min = localStorage.getItem('mrb_rail_min') !== '1';
+        localStorage.setItem('mrb_rail_min', min ? '1' : '0');
+        document.querySelector('.shell').classList.toggle('rail-min', min);
+      },
       profile: () => profileForm(),
     };
     if (A[a]) A[a]();

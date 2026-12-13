@@ -62,10 +62,10 @@ Without setup the app runs in **demo mode**, using sample data that is saved onl
 Use the Google account that should own the business data (for example mrbcleaning.au@gmail.com).
 
 ### 1. Create the Google sign-in key (OAuth Client ID)
-1. Go to <https://console.cloud.google.com> and create a project named **MRB Staff Portal**.
+1. Go to <https://console.cloud.google.com> and create a project named **MR. B Portal**.
 2. Open **APIs & Services → OAuth consent screen**:
    - Choose **External**.
-   - Set the app name to **MRB Staff Portal** and add your support email.
+   - Set the app name to **MR. B Portal** and add your support email.
    - Save, then click **Publish app** so any staff Gmail can sign in. Only the basic name and email scopes are used, so Google does not need to review the app.
 3. Open **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Set the type to **Web application**.

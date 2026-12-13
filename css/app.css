@@ -588,3 +588,23 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
 .qp:hover { background: var(--soft); border-style: solid; }
 .stars-sm { color: #f5a623; letter-spacing: 1px; font-size: .95rem; white-space: nowrap; }
 .attach { color: var(--muted); margin: -.2rem 0 0; }
+
+/* collapsible side menu (desktop) */
+.shell { transition: grid-template-columns .18s ease; }
+.rail-logo { position: relative; }
+.rail-logo > span { flex: 1; white-space: nowrap; }
+.rail-toggle { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; color: #71717a; cursor: pointer; padding: 0; }
+.rail-toggle:hover { background: var(--hover); color: var(--ink); }
+.rail-toggle svg { width: 20px; height: 20px; }
+.rail-toggle .chev { transition: transform .18s ease; transform-origin: 14.5px 12px; }
+.shell.rail-min { grid-template-columns: 72px minmax(0, 1fr); }
+.shell.rail-min .rail { padding-left: 10px; padding-right: 10px; }
+.shell.rail-min .rail-logo { flex-direction: column; gap: 8px; padding: 0; }
+.shell.rail-min .rail-logo > span, .shell.rail-min .rail .tab .tl { display: none; }
+.shell.rail-min .rail .tab { justify-content: center; padding: 0; }
+.shell.rail-min .rail-toggle .chev { transform: scaleX(-1); }
+@media (max-width: 760px) {
+  .shell.rail-min { grid-template-columns: 1fr; }
+  .shell.rail-min .rail .tab .tl { display: inline; }
+  .shell.rail-min .rail .tab { padding: 0 .7rem; }
+}
