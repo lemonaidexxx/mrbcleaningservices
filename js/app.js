@@ -129,9 +129,30 @@
   // Reports, stock changes, photos and sign-offs keep the name used when they were saved.
   // Show each person's current name from the Staff list instead (matched by email).
   function currentNames(d) {
+    const low = (v) => String(v || '').trim().toLowerCase();
     const by = {};
-    (d.staff || []).forEach((s) => { if (s.email && s.name) by[String(s.email).toLowerCase()] = s.name; });
-    const fix = (list, emailKey, nameKey) => (list || []).forEach((x) => { const n = by[String(x[emailKey] || '').toLowerCase()]; if (n) x[nameKey] = n; });
+    (d.staff || []).forEach((s) => { if (s.email && s.name) by[low(s.email)] = s.name; });
+    // Old names: every saved record pairs a name with an email, so an old name leads to the person.
+    const alias = {}, clash = {};
+    const learn = (name, email) => { const n = low(name), e = low(email); if (!n || !by[e]) return; if (alias[n] && alias[n] !== e) clash[n] = 1; else alias[n] = e; };
+    [[d.reports, 'name', 'email'], [d.reports, 'reviewedBy', 'reviewedByEmail'], [d.reports, 'sentBy', 'sentByEmail'], [d.moves, 'name', 'email'], [d.photos, 'name', 'email'],
+      [d.timelog, 'name', 'email'], [d.signoffs, 'staffName', 'staffEmail'], [d.sales, 'name', 'email'], [d.inventory, 'flaggedBy', 'flaggedByEmail'], [d.feedback, 'requestedBy', 'requestedByEmail']]
+      .forEach(([list, nk, ek]) => (list || []).forEach((x) => learn(x[nk], x[ek])));
+    Object.values(by).forEach((n) => { delete clash[low(n)]; });
+    const now = (name, email) => {
+      if (email && by[low(email)]) return by[low(email)];
+      const n = low(name);
+      if (!n || clash[n] || Object.values(by).some((c) => low(c) === n)) return name;
+      return alias[n] ? by[alias[n]] : name;
+    };
+    const fixBy = (list, nk, ek) => (list || []).forEach((x) => { if (x[nk]) x[nk] = now(x[nk], x[ek]); });
+    fixBy(d.reports, 'reviewedBy', 'reviewedByEmail'); fixBy(d.reports, 'sentBy', 'sentByEmail');
+    fixBy(d.inventory, 'flaggedBy', 'flaggedByEmail'); fixBy(d.feedback, 'requestedBy', 'requestedByEmail');
+    // Names typed or filled in on forms (Prepared by, Completed by, attendance, handover…)
+    const deep = (v) => typeof v === 'string' ? now(v) : Array.isArray(v) ? v.map(deep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : v;
+    (d.reports || []).forEach((r) => { if (r.data && typeof r.data === 'object') r.data = deep(r.data); });
+    if (d.settings) Object.keys(d.settings).forEach((k) => { if (/^handover:/.test(k)) d.settings[k] = now(d.settings[k]); });
+    const fix = (list, emailKey, nameKey) => (list || []).forEach((x) => { const n = by[low(x[emailKey])]; if (n) x[nameKey] = n; });
     fix(d.reports, 'email', 'name'); fix(d.moves, 'email', 'name'); fix(d.photos, 'email', 'name');
     fix(d.timelog, 'email', 'name'); fix(d.signoffs, 'staffEmail', 'staffName'); fix(d.sales, 'email', 'name');
     if (d.user && by[String(d.user.email).toLowerCase()]) d.user.name = by[String(d.user.email).toLowerCase()];

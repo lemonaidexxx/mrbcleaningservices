@@ -40,7 +40,7 @@ const REVIEW_ROLES = ['admin']; // Super Admin and Executive always may
 
 const SHEETS = {
   Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo', 'GooglePhoto', 'Address', 'DOB', 'EmergencyName', 'EmergencyPhone'],
-  Feedback:   ['Token', 'Site', 'ReportId', 'ClientEmail', 'ClientName', 'RequestedBy', 'RequestedAt', 'Rating', 'Comment', 'Request', 'SubmittedAt'],
+  Feedback:   ['Token', 'Site', 'ReportId', 'ClientEmail', 'ClientName', 'RequestedBy', 'RequestedAt', 'Rating', 'Comment', 'Request', 'SubmittedAt', 'RequestedByEmail'],
   Clients:    ['ClientId', 'Name', 'Phone', 'Email', 'Address', 'Notes', 'Created'],
   Jobs:       ['JobId', 'Date', 'Start', 'End', 'ClientId', 'ClientName', 'Address', 'Service', 'AssignedEmails',
                'Status', 'Price', 'Notes', 'CalendarEventId', 'CreatedBy', 'Created', 'Updated'],
@@ -49,10 +49,10 @@ const SHEETS = {
                'Sha256', 'HashMatches', 'DriveUrl', 'FileId', 'Device'],
   Reports:    ['ReportId', 'Type', 'Title', 'Site', 'Date', 'Email', 'Name', 'Summary', 'Issues', 'Urgent', 'Data',
                'PhotoIds', 'DocUrl', 'SignatureUrl', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Device',
-               'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo', 'PdfUrl', 'JobId'],
+               'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo', 'PdfUrl', 'JobId', 'ReviewedByEmail', 'SentByEmail'],
   Signoffs:   ['SignoffId', 'JobId', 'SignerName', 'SignerRole', 'StaffEmail', 'StaffName', 'Timestamp', 'Lat', 'Lng',
                'Accuracy', 'Address', 'Comments', 'Rating', 'Sha256', 'SignatureUrl', 'ReportDocUrl', 'Device'],
-  Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated', 'Flagged', 'FlaggedBy', 'FlaggedAt'],
+  Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated', 'Flagged', 'FlaggedBy', 'FlaggedAt', 'FlaggedByEmail'],
   StockMoves: ['MoveId', 'ItemId', 'Site', 'Item', 'Change', 'Reason', 'JobId', 'Email', 'Name', 'Timestamp'],
   Settings:   ['Key', 'Value', 'UpdatedBy', 'UpdatedAt'],
   Sales:      ['SaleId', 'Date', 'ClientName', 'JobId', 'Description', 'Amount', 'Method', 'Status', 'Email', 'Name', 'Created'],
@@ -127,7 +127,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '10';
+const SCHEMA_VERSION = '11';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -460,7 +460,7 @@ function flagStock_(u, d) {
     const item = find_('Inventory', 'itemId', d.itemId);
     if (!item) throw new Error('Item not found.');
     const on = !!d.on;
-    const saved = update_('Inventory', 'itemId', d.itemId, on ? { flagged: true, flaggedBy: u.name, flaggedAt: new Date() } : { flagged: false, flaggedBy: '', flaggedAt: '' });
+    const saved = update_('Inventory', 'itemId', d.itemId, on ? { flagged: true, flaggedBy: u.name, flaggedByEmail: u.email, flaggedAt: new Date() } : { flagged: false, flaggedBy: '', flaggedByEmail: '', flaggedAt: '' });
     const move = append_('StockMoves', { moveId: uid_('M'), itemId: d.itemId, site: item.site || '', item: item.item, change: 0,
       reason: on ? 'Flagged low' : 'Flag cleared', jobId: '', email: u.email, name: u.name, timestamp: new Date() });
     return { item: cleanRow_(saved), move: cleanRow_(move) };
@@ -559,7 +559,7 @@ function submitFeedback_(d) {
 
 function newFeedback_(u, site, email, clientName, reportId) {
   return { token: Utilities.getUuid(), site: String(site).slice(0, 120), reportId: reportId || '', clientEmail: email,
-    clientName: String(clientName || '').slice(0, 100), requestedBy: u.name, requestedAt: new Date(), rating: '', comment: '', request: '', submittedAt: '' };
+    clientName: String(clientName || '').slice(0, 100), requestedBy: u.name, requestedByEmail: u.email, requestedAt: new Date(), rating: '', comment: '', request: '', submittedAt: '' };
 }
 function feedbackLink_(rec) { return FEEDBACK_PAGE + '?t=' + encodeURIComponent(rec.token); }
 function html_(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -611,7 +611,7 @@ function sendReport_(u, d) {
   appendToDoc_(r.docUrl, 'Report Sent', [['Date sent', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')], ['Sent by', u.name], ['Sent to', sentTo]]);
   return withLock_(function () {
     if (fb) append_('Feedback', fb);
-    const out = { report: reportOut_(update_('Reports', 'reportId', d.reportId, { status: 'Sent', sentBy: u.name, sentAt: new Date(), sentTo: sentTo.slice(0, 200), pdfUrl: pdfUrl })) };
+    const out = { report: reportOut_(update_('Reports', 'reportId', d.reportId, { status: 'Sent', sentBy: u.name, sentByEmail: u.email, sentAt: new Date(), sentTo: sentTo.slice(0, 200), pdfUrl: pdfUrl })) };
     if (fb) { out.feedback = cleanRow_(fb); delete out.feedback.token; }
     return out;
   });
@@ -692,7 +692,7 @@ function reviewReport_(u, d) {
   if (!r) throw new Error('Report not found.');
   if (r.email === u.email && !isTop_(u)) throw new Error('Someone else must review your own report.');
   const fu = ['Yes', 'No', 'Not applicable'].indexOf(d.followUpClosed) >= 0 ? d.followUpClosed : 'Not applicable';
-  const patch = { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: u.name, reviewedAt: new Date(),
+  const patch = { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: u.name, reviewedByEmail: u.email, reviewedAt: new Date(),
     reviewNote: String(d.note || '').slice(0, 1000), followUpClosed: fu, closeOutRef: String(d.closeOutRef || '').slice(0, 200) };
   if (r.docUrl) appendToDoc_(r.docUrl, 'Manager Review', [['Reviewed by', u.name],
     ['Review date', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')], ['Follow up closed', fu],
@@ -721,7 +721,7 @@ function markReportSent_(u, d) {
   if (!r) throw new Error('Report not found.');
   if (CLIENT_FACING.indexOf(r.type) < 0) throw new Error('Only client reports are sent to clients.');
   if (!r.reviewedBy) throw new Error('Review the report before marking it as sent.');
-  const patch = { status: 'Sent', sentBy: u.name, sentAt: new Date(), sentTo: String(d.sentTo || '').slice(0, 200) };
+  const patch = { status: 'Sent', sentBy: u.name, sentByEmail: u.email, sentAt: new Date(), sentTo: String(d.sentTo || '').slice(0, 200) };
   if (r.docUrl) appendToDoc_(r.docUrl, 'Report Sent', [['Date sent', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')],
     ['Sent by', u.name], ['Sent to', patch.sentTo || '—']]);
   if (r.docUrl) patch.pdfUrl = savePdf_(r.docUrl, r.pdfUrl) || r.pdfUrl || '';

@@ -246,7 +246,7 @@
         const r = db.reports.find((x) => x.reportId === d.reportId);
         if (!r) throw new Error('Report not found.');
         if (r.email === user.email && !isTop(user)) throw new Error('Someone else must review your own report.');
-        Object.assign(r, { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: user.name, reviewedAt: iso(new Date()), reviewNote: d.note || '',
+        Object.assign(r, { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: user.name, reviewedByEmail: user.email, reviewedAt: iso(new Date()), reviewNote: d.note || '',
           followUpClosed: ['Yes', 'No', 'Not applicable'].includes(d.followUpClosed) ? d.followUpClosed : 'Not applicable', closeOutRef: d.closeOutRef || '' });
         if (r.jobId) { const jb = db.jobs.find((x) => x.jobId === r.jobId); if (jb) jb.status = 'Completed'; }
         save(); return r;
@@ -257,7 +257,7 @@
         if (!r) throw new Error('Report not found.');
         if (!CLIENT_FACING.includes(r.type)) throw new Error('Only client reports are sent to clients.');
         if (!r.reviewedBy) throw new Error('Review the report before marking it as sent.');
-        Object.assign(r, { status: 'Sent', sentBy: user.name, sentAt: iso(new Date()), sentTo: d.sentTo || '' });
+        Object.assign(r, { status: 'Sent', sentBy: user.name, sentByEmail: user.email, sentAt: iso(new Date()), sentTo: d.sentTo || '' });
         save(); return r;
       },
       sendReport(d) {
@@ -271,10 +271,10 @@
         if (!to.length) throw new Error("Enter the client's email.");
         to.concat(cc).forEach((e) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Check the email address: ' + e); });
         const sentTo = to.concat(cc).join(', ');
-        Object.assign(r, { status: 'Sent', sentBy: user.name, sentAt: iso(new Date()), sentTo });
+        Object.assign(r, { status: 'Sent', sentBy: user.name, sentByEmail: user.email, sentAt: iso(new Date()), sentTo });
         let feedback = null;
         if (d.askFeedback) {
-          feedback = { token: Math.random().toString(36).slice(2) + Date.now().toString(36), site: r.site, reportId: r.reportId, clientName: '', clientEmail: to[0], requestedBy: user.name, requestedAt: iso(new Date()), rating: '', comment: '', request: '', submittedAt: '' };
+          feedback = { token: Math.random().toString(36).slice(2) + Date.now().toString(36), site: r.site, reportId: r.reportId, clientName: '', clientEmail: to[0], requestedBy: user.name, requestedByEmail: user.email, requestedAt: iso(new Date()), rating: '', comment: '', request: '', submittedAt: '' };
           (db.feedback = db.feedback || []).push(feedback);
         }
         save();
@@ -283,7 +283,7 @@
       flagStock(d) {
         need('restocker', 'worker', 'teamleader', 'admin');
         const it = db.inventory.find((x) => x.itemId === d.itemId);
-        Object.assign(it, d.on ? { flagged: true, flaggedBy: user.name, flaggedAt: iso(new Date()) } : { flagged: false, flaggedBy: '', flaggedAt: '' });
+        Object.assign(it, d.on ? { flagged: true, flaggedBy: user.name, flaggedByEmail: user.email, flaggedAt: iso(new Date()) } : { flagged: false, flaggedBy: '', flaggedAt: '' });
         const m = { moveId: uid('M'), itemId: it.itemId, site: it.site, item: it.item, change: 0, reason: d.on ? 'Flagged low' : 'Flag cleared', jobId: '', email: user.email, name: user.name, timestamp: iso(new Date()) };
         db.moves.push(m); save(); return { item: it, move: m };
       },
@@ -321,7 +321,7 @@
         need('admin', 'teamleader');
         if (!site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email || '')) throw new Error('Enter the site and a valid client email.');
         const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
-        const rec = { token, site, clientName: clientName || '', clientEmail: email, requestedBy: user.name, requestedAt: new Date().toISOString(), rating: '', comment: '', request: '', submittedAt: '' };
+        const rec = { token, site, clientName: clientName || '', clientEmail: email, requestedBy: user.name, requestedByEmail: user.email, requestedAt: new Date().toISOString(), rating: '', comment: '', request: '', submittedAt: '' };
         (db.feedback = db.feedback || []).push(rec); save();
         return Object.assign({}, rec, { token: undefined, link: 'feedback.html?t=' + token });
       },
