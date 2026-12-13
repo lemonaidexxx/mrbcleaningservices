@@ -37,6 +37,8 @@
   };
   const roleLabel = (r) => (ROLE_INFO[r] || { label: r }).label;
   const canReview = () => has('admin');
+  // Job statuses set by the system, not by a button: Submitted (work report sent in) and Completed (report reviewed).
+  const AUTO_STATUS = ['Submitted', 'Completed'];
   const CLIENT_FACING = ['client', 'service'];
   const needsReview = (r) => !r.reviewedBy && (['shift', 'client', 'service'].includes(r.type) || r.urgent);
 
@@ -228,14 +230,42 @@
       img.src = URL.createObjectURL(file);
     });
   }
+  // Whole years since a yyyy-mm-dd date of birth, or null.
+  function ageOf(dob) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || ''));
+    if (!m) return null;
+    const n = new Date(), a = n.getFullYear() - Number(m[1]) - ((n.getMonth() + 1 < Number(m[2]) || (n.getMonth() + 1 === Number(m[2]) && n.getDate() < Number(m[3]))) ? 1 : 0);
+    return a >= 0 && a < 120 ? a : null;
+  }
   function profileForm() {
     const u = me(), p = ownPhotoOf(u.email), g = !p && photoOf(u.email);
+    const s = ((S.full || S.data).staff || []).find((x) => x.email === u.email) || {};
+    const age = ageOf(s.dob);
     const m = modal('My profile', `<div class="profile">
         ${av(u.email, u.name, 'xl')}
-        <div><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small><small>${esc(u.roles.map(roleLabel).join(' + '))}</small>${g ? '<small class="muted">Photo from your Google account</small>' : ''}</div></div>
+        <div><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small><small>${esc(u.roles.map(roleLabel).join(' + '))}</small></div></div>
+      <div class="row"><button type="button" class="btn sm ghost" id="pf-pick">${p || g ? 'Change photo' : 'Add profile photo'}</button>${p ? '<button type="button" class="btn sm ghost" id="pf-remove">Use Google photo</button>' : ''}</div>
       <input type="file" accept="image/*" id="pf-file" hidden>
-      <div class="form-actions">${p ? '<button type="button" class="btn ghost" id="pf-remove">Use Google photo</button>' : '<button type="button" class="btn ghost" data-act="close">Close</button>'}
-        <button type="button" class="btn" id="pf-pick">${p || g ? 'Change photo' : 'Add profile photo'}</button></div>`, { noFocus: true });
+      <form class="form" id="pf-info">
+        <div class="cols2"><label>Mobile number<input name="phone" type="tel" inputmode="tel" value="${esc(s.phone || '')}" placeholder="04xx xxx xxx"></label>
+        <label>Date of birth<input name="dob" type="date" value="${esc(s.dob || '')}" max="${today()}"><small class="muted" id="pf-age">${age != null ? 'Age ' + age : ''}</small></label></div>
+        <label>Home address<input name="address" value="${esc(s.address || '')}" autocomplete="street-address"></label>
+        <div class="cols2"><label>Emergency contact name<input name="emergencyName" value="${esc(s.emergencyName || '')}"></label>
+        <label>Emergency contact number<input name="emergencyPhone" type="tel" inputmode="tel" value="${esc(s.emergencyPhone || '')}"></label></div>
+        <p class="small muted">Only you and Admins can see these details.</p>
+        <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Close</button><button class="btn">Save details</button></div>
+      </form>`, { noFocus: true });
+    const dobIn = m.querySelector('[name=dob]');
+    dobIn.addEventListener('input', () => { const a = ageOf(dobIn.value); m.querySelector('#pf-age').textContent = a != null ? 'Age ' + a : ''; });
+    m.querySelector('#pf-info').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const d = formData(e.target);
+      run('Saving…', async () => {
+        const rec = await API.call('saveMyProfile', d);
+        [S.data, S.full].forEach((x) => { const t = x && x.staff.find((y) => y.email === u.email); if (t) Object.assign(t, rec); });
+        closeModal(); toast('Details saved');
+      });
+    });
     const input = m.querySelector('#pf-file');
     const save = (photo) => run('Saving photo…', async () => {
       await API.call('setMyPhoto', { photo });
@@ -578,6 +608,7 @@
       const clock = myClock();
       const hereIn = clock && clock.jobId === j.jobId;
       const usedItems = (S.data.moves || []).filter((m) => m.jobId === j.jobId);
+      const workReports = (S.data.reports || []).filter((r) => r.jobId === j.jobId);
       return `
         <button class="link-btn" data-act="nav" data-view="${esc(S.back || defaultView())}">← Back</button>
         <div class="page-head"><div><h1 class="page-title">${esc(j.clientName)}</h1><p class="muted">${esc(j.service || '')} · ${esc(niceDate(j.date))} ${esc(j.start || '')}${j.end ? '–' + esc(j.end) : ''} · <span class="pill ${statusClass(j.status)}">${esc(j.status)}</span></p></div>
@@ -595,8 +626,12 @@
               <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">Take photo</button>
               ${j.status !== 'Completed' && !cleanerOnly() ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
             </div>
-            <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('admin')).map((s) => `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-            ${S.data.inventory.length ? `<button class="link-btn" data-act="use-stock" data-job="${esc(j.jobId)}">Log supplies used on this job</button>` : ''}
+            ${assigned && ['Scheduled', 'In progress'].includes(j.status) ? `<button class="btn ok" data-act="submit-work" data-job="${esc(j.jobId)}">Submit work</button>` : ''}
+            <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('admin') || j.status === 'Cancelled').map((s) => AUTO_STATUS.includes(s) || j.status === 'Submitted' || j.status === 'Completed'
+              ? `<span class="chip static ${s === j.status ? 'on' : ''}" title="${s === 'Submitted' ? 'Set when the work report is submitted' : s === 'Completed' ? 'Set when the work report is reviewed' : ''}">${esc(s)}</span>`
+              : `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+            ${workReports.length ? `<p class="small">${workReports.map((r) => `<a href="#" data-act="open-report" data-id="${esc(r.reportId)}">Work report ${esc(niceDate(r.date))}</a> · ${r.reviewedBy ? 'reviewed by ' + esc(r.reviewedBy) : 'waiting for review'}`).join('<br>')}</p>` : ''}
+            ${S.data.inventory.length && !cleanerOnly() ? `<button class="link-btn" data-act="use-stock" data-job="${esc(j.jobId)}">Log supplies used on this job</button>` : ''}
           </section>` : ''}
         </div>
         <section class="card"><h2>Photos (${photos.length})</h2>${photoGrid(photos)}</section>
@@ -622,6 +657,8 @@
         <div class="page-head"><h1 class="page-title">Stock</h1><div class="row">
           ${has('teamleader', 'restocker', 'admin') ? '<button class="btn ghost" data-act="open-form" data-form="stock">Stock count</button>' : ''}
           ${has('restocker') ? '<button class="btn" data-act="edit-item">+ New item</button>' : ''}</div></div>
+        <div class="row site-tabs"><button class="chip ${S.stockTab !== 'history' ? 'on' : ''}" data-act="stock-tab" data-tab="levels">Levels</button><button class="chip ${S.stockTab === 'history' ? 'on' : ''}" data-act="stock-tab" data-tab="history">History</button></div>
+        ${S.stockTab === 'history' ? stockHistory(sites) : `
         <div class="row site-tabs">${sites.map((s) => `<button class="chip ${s === S.stockSite ? 'on' : ''}" data-act="stock-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>
         <div class="kpis">${kpi('Items', inv.length, '')}${kpi('Low', low.length, '', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? r.name : ''; })())}</div>
         ${low.length ? `<section class="card warn-card"><h2>Restock</h2><ul class="list">${low.map((i) => `<li><div class="grow"><strong>${esc(i.item)}</strong>${levelBar(i)}${i.flagged ? `<small class="flag-note">⚑ ${esc(i.flaggedBy || 'Flagged')}${i.flaggedAt ? ' · ' + esc(niceTime(i.flaggedAt)) : ''}</small>` : ''}</div><div class="row-actions">${flagBtn(i)}${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button>` : ''}</div></li>`).join('')}</ul></section>` : ''}
@@ -630,7 +667,7 @@
             <td class="lvl-cell">${levelBar(i)}</td>
             <td class="row-actions"><button class="btn sm ghost" data-act="use" data-id="${esc(i.itemId)}" aria-label="Use one ${esc(i.item)}">−1</button>${flagBtn(i)}${has('restocker') ? `<button class="btn sm" data-act="restock" data-id="${esc(i.itemId)}">Restock</button><button class="btn sm ghost" data-act="edit-item" data-id="${esc(i.itemId)}">Edit</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No items yet.</td></tr>'}
         </tbody></table></div></section>
-        <section class="card"><h2>History</h2>${siteMoves.length ? `<ul class="list">${siteMoves.slice(S.allMoves ? 0 : -15).reverse().map(moveLine).join('')}</ul>${siteMoves.length > 15 ? `<button class="link-btn" data-act="all-moves">${S.allMoves ? 'Show less' : 'Show all ' + siteMoves.length}</button>` : ''}` : '<p class="empty">Nothing added or used yet.</p>'}</section>`;
+        <section class="card"><h2>History</h2>${siteMoves.length ? `<ul class="list">${siteMoves.slice(S.allMoves ? 0 : -15).reverse().map(moveLine).join('')}</ul>${siteMoves.length > 15 ? `<button class="link-btn" data-act="all-moves">${S.allMoves ? 'Show less' : 'Show all ' + siteMoves.length}</button>` : ''}` : '<p class="empty">Nothing added or used yet.</p>'}</section>`}`;
     },
 
     sales() {
@@ -813,6 +850,7 @@
       run('Saving review…', async () => {
         const rec = await API.call('reviewReport', { reportId: id, followUpClosed: d.followUpClosed, closeOutRef: d.closeOutRef, note: d.note });
         Object.assign(r, rec);
+        if (r.jobId) { const jb = S.data.jobs.find((x) => x.jobId === r.jobId); if (jb) jb.status = 'Completed'; }
         closeModal(); render(); toast('Review saved'); openReport(id);
       });
     });
@@ -854,9 +892,11 @@
       closeModal(); render(); toast('Marked as sent'); openReport(id);
     });
   }
-  function openForm(type, preset) {
+  function openForm(type, preset, job) {
     Forms.open(type, {
       me: me(), modal, closeModal, toast, run,
+      jobId: job ? job.jobId : '',
+      prefill: job ? { site: job.clientName, service: job.service } : null,
       preset: preset && type === 'inspection' ? { inspectionType: preset } : null,
       title: preset && type === 'inspection' ? Forms.DEFS.inspection.title + (preset === 'Pre-start' ? ' · Start of Shift' : ' · End of Shift') : null,
       onShiftNames: () => workingNow().map((w) => w.name),
@@ -884,6 +924,7 @@
       addPhoto: (rec) => S.data.photos.push(rec),
       onSubmitted: (rec) => {
         S.data.reports.push(rec);
+        if (rec.jobId) { const jb = S.data.jobs.find((x) => x.jobId === rec.jobId); if (jb) jb.status = 'Submitted'; }
         if (rec.type === 'stock') startSession(); // reload stock levels from the server
         else render();
         toast(`${rec.title} submitted`);
@@ -1003,6 +1044,7 @@
       <label>Google account email<input type="email" name="email" value="${esc(s.email || '')}" ${s.email ? 'readonly' : ''} required placeholder="name@gmail.com"></label>
       <div class="cols2"><label>Name<input name="name" value="${esc(s.name || '')}" required></label><label>Phone<input name="phone" type="tel" value="${esc(s.phone || '')}"></label></div>
       <fieldset><legend>Roles</legend><div class="checks">${S.data.roles.map((r) => `<label class="check"><input type="checkbox" name="roles" value="${r}" ${s.roles.includes(r) ? 'checked' : ''}> ${esc(roleLabel(r))}</label>`).join('')}</div></fieldset>
+      ${s.email && (s.dob || s.address || s.emergencyName) ? `<dl class="dl small">${s.dob ? `<dt>Date of birth</dt><dd>${esc(niceDate(s.dob))}${ageOf(s.dob) != null ? ' · age ' + ageOf(s.dob) : ''}</dd>` : ''}${s.address ? `<dt>Address</dt><dd>${esc(s.address)}</dd>` : ''}${s.emergencyName || s.emergencyPhone ? `<dt>Emergency contact</dt><dd>${esc([s.emergencyName, s.emergencyPhone].filter(Boolean).join(' · '))}</dd>` : ''}</dl>` : ''}
       <label class="check"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}> Active (can sign in)</label>
       <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Save</button></div></form>`);
   }
@@ -1105,12 +1147,16 @@
       restock: () => moveForm(S.data.inventory.find((i) => i.itemId === id), 1),
       flag: () => run('Saving…', async () => { const it = S.data.inventory.find((i) => i.itemId === id); const r = await API.call('flagStock', { itemId: id, on: !it.flagged }); applyMove(r); render(); toast(r.item.flagged ? 'Flagged as running low' : 'Flag cleared'); }),
       'all-moves': () => { S.allMoves = !S.allMoves; render(); },
+      'hist-all': () => { S.histAll = true; render(); },
       use: () => run('Saving…', async () => { const r = await API.call('moveStock', { itemId: id, change: -1, reason: 'Used' }); applyMove(r); render(); }),
       'use-stock': () => moveForm(null, -1, b.dataset.job),
       'edit-sale': () => saleForm(S.data.sales.find((s) => s.saleId === id), b.dataset.job),
       'mark-paid': () => run('Saving…', async () => { const s = S.data.sales.find((x) => x.saleId === id); const r = await API.call('saveSale', { sale: Object.assign({}, s, { status: 'Paid' }) }); Object.assign(s, r); render(); }),
       'edit-staff': () => staffForm(S.data.staff.find((s) => s.email === b.dataset.email)),
       'open-form': () => openForm(b.dataset.form, b.dataset.preset),
+      'submit-work': () => openForm('service', null, S.data.jobs.find((x) => x.jobId === b.dataset.job)),
+      'stock-tab': () => { S.stockTab = b.dataset.tab; render(); },
+      'stock-filter': () => {},
       'open-report': () => openReport(id),
       'stock-site': () => { S.stockSite = b.dataset.site; render(); },
       'review-report': () => reviewForm(id),
@@ -1139,6 +1185,33 @@
     render();
   });
 
+  // Every stock change: who added, used, counted or flagged what, where and when.
+  const moveKind = (m) => { const n = Number(m.change); return !n ? 'flag' : /^Stock count/.test(m.reason || '') ? 'count' : n > 0 ? 'added' : 'used'; };
+  function stockHistory(sites) {
+    const F = S.hist = S.hist || { site: '', who: '', item: '', kind: '', from: '', to: '' };
+    const siteOf = (m) => m.site || (S.data.inventory.find((x) => x.itemId === m.itemId) || {}).site || '';
+    const all = (S.data.moves || []).slice().sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+    const list = all.filter((m) => (!F.site || siteOf(m) === F.site) && (!F.who || m.name === F.who) && (!F.item || m.item === F.item) && (!F.kind || moveKind(m) === F.kind)
+      && (!F.from || ymd(new Date(m.timestamp)) >= F.from) && (!F.to || ymd(new Date(m.timestamp)) <= F.to));
+    const opts = (vals, cur, blank) => `<option value="">${blank}</option>${[...new Set(vals.filter(Boolean))].sort().map((v) => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('')}`;
+    const kinds = { added: 'Added', used: 'Used', count: 'Counted', flag: 'Flagged' };
+    const sum = (k) => list.filter((m) => moveKind(m) === k).reduce((a, m) => a + Math.abs(Number(m.change)), 0);
+    const shown = list.slice(0, S.histAll ? list.length : 100);
+    return `<section class="card"><h2>Stock history</h2>
+      <form class="hist-filters" data-hist>
+        <label>Site<select name="site">${opts(sites, F.site, 'All sites')}</select></label>
+        <label>Person<select name="who">${opts(all.map((m) => m.name), F.who, 'Everyone')}</select></label>
+        <label>Item<select name="item">${opts(all.map((m) => m.item), F.item, 'All items')}</select></label>
+        <label>Type<select name="kind"><option value="">All</option>${Object.entries(kinds).map(([k, v]) => `<option value="${k}" ${k === F.kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label>From<input type="date" name="from" value="${esc(F.from)}"></label>
+        <label>To<input type="date" name="to" value="${esc(F.to)}"></label>
+      </form>
+      <p class="small muted">${list.length} changes · <span class="pos">+${sum('added')}</span> added · <span class="neg">−${sum('used')}</span> used</p>
+      ${list.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Item</th><th>Site</th><th class="num">Change</th><th>What</th></tr></thead><tbody>
+        ${shown.map((m) => { const k = moveKind(m), n = Number(m.change); return `<tr><td>${esc(niceTime(m.timestamp))}</td><td>${esc(m.name)}</td><td>${esc(m.item)}</td><td>${esc(siteOf(m))}</td>
+          <td class="num ${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '—'}</td><td>${k === 'flag' ? esc(m.reason || 'Flagged') : kinds[k] + (m.reason && !/^(Restock|Used|Used on job)$/.test(m.reason) ? ' · ' + esc(m.reason) : '')}${m.jobId ? ' · ' + esc(jobLabel(m.jobId)) : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>${list.length > shown.length ? `<button class="link-btn" data-act="hist-all">Show all ${list.length}</button>` : ''}` : '<p class="empty">No changes match.</p>'}</section>`;
+  }
   // Stock level bar: the line marks the minimum, where an item counts as low.
   function levelBar(i) {
     const q = Math.max(0, Number(i.qty) || 0), min = Number(i.minQty) || 0;
@@ -1186,6 +1259,13 @@
   });
 
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  document.addEventListener('change', (e) => {
+    const f = e.target.closest('[data-hist]');
+    if (!f) return;
+    S.hist = Object.assign(S.hist || {}, { [e.target.name]: e.target.value });
+    S.histAll = false;
+    render();
+  });
   // Show "Draft saved" on the form buttons once a closed form's draft is stored.
   window.addEventListener('mrb-draft', () => { if (!document.querySelector('.modal-wrap')) render(); });
 

@@ -696,3 +696,11 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
 .warn-card .lvl { max-width: 260px; }
 .flag-btn.on { color: #b45309; border-color: #f59e0b; background: #fff7ed; }
 .flag-note { color: #b45309; }
+
+/* Stock history filters */
+.hist-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; margin-bottom: .6rem; }
+.hist-filters label { display: grid; gap: .2rem; font-size: .8rem; color: #52525b; }
+td.pos, span.pos { color: #15803d; font-weight: 600; }
+td.neg, span.neg { color: #b91c1c; font-weight: 600; }
+.chip.static { cursor: default; opacity: .75; }
+.chip.static.on { opacity: 1; }

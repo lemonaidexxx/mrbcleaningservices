@@ -457,6 +457,7 @@
     form.addEventListener('click', (e) => onClick(st, e));
     form.addEventListener('submit', (e) => { e.preventDefault(); submit(st); });
     if (def.drafts) setupDraft(st);
+    Object.entries(ctx.prefill || {}).forEach(([id, val]) => { const f = findField(def, id); if (f && val) setValue(st, f, val); });
     Object.entries(ctx.preset || {}).forEach(([id, val]) => { setValue(st, findField(def, id), val); const q = form.querySelector(`[data-field="${id}"]`); if (q) q.classList.add('hide'); });
     updateVisibility(st);
     form.querySelectorAll('[data-row]').forEach(computeRow);
@@ -995,6 +996,7 @@
         summary: def.summary(v), issues: def.issues(v), urgent: !!def.urgent(v), data: v, printable: printable(st, v), photoIds,
         signature: sigField ? st.pads[sigField].toBase64() : '', makeDoc: def.makeDoc(v),
         counts: st.type === 'stock' ? v.counts : undefined,
+        jobId: st.ctx.jobId || '',
         lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, device: dev,
       };
       const rec = await API.call('submitReport', payload);

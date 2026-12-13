@@ -39,7 +39,7 @@ const CLIENT_FACING = ['client', 'service'];
 const REVIEW_ROLES = ['admin']; // Super Admin and Executive always may
 
 const SHEETS = {
-  Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo', 'GooglePhoto'],
+  Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo', 'GooglePhoto', 'Address', 'DOB', 'EmergencyName', 'EmergencyPhone'],
   Feedback:   ['Token', 'Site', 'ReportId', 'ClientEmail', 'ClientName', 'RequestedBy', 'RequestedAt', 'Rating', 'Comment', 'Request', 'SubmittedAt'],
   Clients:    ['ClientId', 'Name', 'Phone', 'Email', 'Address', 'Notes', 'Created'],
   Jobs:       ['JobId', 'Date', 'Start', 'End', 'ClientId', 'ClientName', 'Address', 'Service', 'AssignedEmails',
@@ -49,7 +49,7 @@ const SHEETS = {
                'Sha256', 'HashMatches', 'DriveUrl', 'FileId', 'Device'],
   Reports:    ['ReportId', 'Type', 'Title', 'Site', 'Date', 'Email', 'Name', 'Summary', 'Issues', 'Urgent', 'Data',
                'PhotoIds', 'DocUrl', 'SignatureUrl', 'Timestamp', 'Lat', 'Lng', 'Accuracy', 'Address', 'Device',
-               'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo', 'PdfUrl'],
+               'Status', 'ReviewedBy', 'ReviewedAt', 'ReviewNote', 'FollowUpClosed', 'CloseOutRef', 'SentBy', 'SentAt', 'SentTo', 'PdfUrl', 'JobId'],
   Signoffs:   ['SignoffId', 'JobId', 'SignerName', 'SignerRole', 'StaffEmail', 'StaffName', 'Timestamp', 'Lat', 'Lng',
                'Accuracy', 'Address', 'Comments', 'Rating', 'Sha256', 'SignatureUrl', 'ReportDocUrl', 'Device'],
   Inventory:  ['ItemId', 'Site', 'Item', 'Category', 'Unit', 'Qty', 'MinQty', 'Location', 'Supplier', 'Updated', 'Flagged', 'FlaggedBy', 'FlaggedAt'],
@@ -59,7 +59,7 @@ const SHEETS = {
 };
 // Columns kept as plain text so Sheets does not turn them into dates, times or formulas.
 const TEXT_COLUMNS = { Staff: ['Phone'], Clients: ['Phone'], Jobs: ['Date', 'Start', 'End'], Sales: ['Date'], Reports: ['Date'] };
-const JOB_STATUSES = ['Scheduled', 'In progress', 'Completed', 'Cancelled'];
+const JOB_STATUSES = ['Scheduled', 'In progress', 'Submitted', 'Completed', 'Cancelled'];
 
 /* ------------------------------------------------------------------ setup */
 
@@ -127,7 +127,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '9';
+const SCHEMA_VERSION = '10';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -180,6 +180,7 @@ const ACTIONS = {
   signoff: signoff_,
   saveItem: saveItem_,
   moveStock: moveStock_,
+  saveMyProfile: saveMyProfile_,
   flagStock: flagStock_,
   saveSale: saveSale_,
   saveStaff: saveStaff_,
@@ -251,7 +252,11 @@ function need_(u) {
 function load_(u) {
   const out = { user: u, statuses: JOB_STATUSES, roles: ROLES };
   out.staff = rows_('Staff').filter(function (s) { return truthy_(s.active) || has_(u); })
-    .map(function (s) { return { email: s.email, name: s.name, roles: parseRoles_(s.roles), phone: has_(u) ? s.phone : '', active: truthy_(s.active), photo: String(s.photo || ''), googlePhoto: String(s.googlePhoto || '') }; });
+    .map(function (s) {
+      const see = has_(u, 'admin') || s.email === u.email; // personal details: only Admins and the person themself
+      return { email: s.email, name: s.name, roles: parseRoles_(s.roles), phone: see ? String(s.phone || '') : '', active: truthy_(s.active), photo: String(s.photo || ''), googlePhoto: String(s.googlePhoto || ''),
+        address: see ? String(s.address || '') : '', dob: see ? ymd_(s.dob) : '', emergencyName: see ? String(s.emergencyName || '') : '', emergencyPhone: see ? String(s.emergencyPhone || '') : '' };
+    });
 
   const allJobs = rows_('Jobs');
   const mine = function (j) { return splitEmails_(j.assignedEmails).indexOf(u.email) >= 0; };
@@ -323,6 +328,7 @@ function saveJob_(u, d) {
 
 function setJobStatus_(u, d) {
   if (JOB_STATUSES.indexOf(d.status) < 0) throw new Error('Unknown status.');
+  if (d.status === 'Submitted' || d.status === 'Completed') throw new Error('A job is marked Submitted when its work report is sent in, and Completed when that report is reviewed.');
   return withLock_(function () {
     const job = find_('Jobs', 'jobId', d.jobId);
     if (!job) throw new Error('Job not found.');
@@ -475,6 +481,23 @@ function saveSale_(u, d) {
     rec.created = new Date();
     return cleanRow_(append_('Sales', rec));
   });
+}
+
+// Anyone may update their own contact details and date of birth.
+function saveMyProfile_(u, d) {
+  const dob = /^\d{4}-\d{2}-\d{2}$/.test(String(d.dob || '')) ? String(d.dob) : '';
+  const rec = { phone: String(d.phone || '').slice(0, 40), address: String(d.address || '').slice(0, 200), dob: dob,
+    emergencyName: String(d.emergencyName || '').slice(0, 100), emergencyPhone: String(d.emergencyPhone || '').slice(0, 40) };
+  return withLock_(function () {
+    update_('Staff', 'email', u.email, { phone: "'" + rec.phone, address: rec.address, dob: dob ? "'" + dob : '', emergencyName: rec.emergencyName, emergencyPhone: "'" + rec.emergencyPhone });
+    return rec;
+  });
+}
+function ymd_(v) {
+  if (!v) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v).replace(/^'/, ''));
+  return m ? m[1] : '';
 }
 
 // Anyone may set or clear their own profile photo: a small square JPEG (about 10 KB) kept on the Staff sheet.
@@ -639,6 +662,11 @@ function submitReport_(u, d) {
     photoIds: (d.photoIds || []).join(', '), docUrl: '', signatureUrl: sigFile ? sigFile.getUrl() : '', timestamp: new Date(),
     lat: num_(d.lat), lng: num_(d.lng), accuracy: num_(d.accuracy), address: d.address || '', device: d.device || {}, status: 'Submitted',
   };
+  // A work report sent in from a job links to it (only by someone on that job, or an Admin).
+  if (d.jobId) {
+    const job = find_('Jobs', 'jobId', d.jobId);
+    if (job && (has_(u, 'admin') || splitEmails_(job.assignedEmails).indexOf(u.email) >= 0)) rec.jobId = job.jobId;
+  }
   if (d.makeDoc) {
     rec.docUrl = buildReportDoc_(rec, d.printable || [], sigFile);
     rec.pdfUrl = savePdf_(rec.docUrl, '');
@@ -647,6 +675,7 @@ function submitReport_(u, d) {
   return withLock_(function () {
     append_('Reports', rec);
     if (d.type === 'stock') applyStockCount_(u, d.site, d.counts || [], d.reportId);
+    if (rec.jobId) setJobStatusAuto_(rec.jobId, 'Submitted');
     const out = cleanRow_(rec);
     delete out.device;
     return out;
@@ -669,7 +698,20 @@ function reviewReport_(u, d) {
     ['Review date', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')], ['Follow up closed', fu],
     ['Close out reference', patch.closeOutRef || '—'], ['Review note', patch.reviewNote || '—']]);
   if (r.docUrl) patch.pdfUrl = savePdf_(r.docUrl, r.pdfUrl) || r.pdfUrl || '';
-  return withLock_(function () { return reportOut_(update_('Reports', 'reportId', d.reportId, patch)); });
+  return withLock_(function () {
+    const out = reportOut_(update_('Reports', 'reportId', d.reportId, patch));
+    if (r.jobId) setJobStatusAuto_(r.jobId, 'Completed'); // reviewed work report → job completed
+    return out;
+  });
+}
+
+// Moves a job to Submitted or Completed (called inside a lock) and updates its calendar event.
+function setJobStatusAuto_(jobId, status) {
+  const job = find_('Jobs', 'jobId', jobId);
+  if (!job || job.status === 'Cancelled' || (status === 'Submitted' && job.status === 'Completed')) return;
+  const patch = { status: status, updated: new Date() };
+  try { patch.calendarEventId = syncCalendar_(Object.assign({}, job, patch)); } catch (e) {}
+  update_('Jobs', 'jobId', jobId, patch);
 }
 
 // Records that a client-facing report went to the client ("Date sent"). d = { reportId, sentTo }

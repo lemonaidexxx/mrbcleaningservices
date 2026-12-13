@@ -46,8 +46,8 @@
     let photos = has('admin') ? all.photos : all.photos.filter((p) => ids.has(p.jobId));
     if (has('teamleader', 'admin')) photos = photos.concat(all.photos.filter((p) => /^R-/.test(p.jobId) && !photos.includes(p)));
     return {
-      user, statuses: all.statuses || ['Scheduled', 'In progress', 'Completed', 'Cancelled'], roles: ROLES,
-      staff: all.staff.filter((s) => s.active || has()).map((s) => Object.assign({}, s, { phone: has() ? s.phone : '' })),
+      user, statuses: all.statuses || ['Scheduled', 'In progress', 'Submitted', 'Completed', 'Cancelled'], roles: ROLES,
+      staff: all.staff.filter((s) => s.active || has()).map((s) => (has('admin') || s.email === user.email ? Object.assign({}, s) : Object.assign({}, s, { phone: '', address: '', dob: '', emergencyName: '', emergencyPhone: '' }))),
       jobs, photos, settings: all.settings || {},
       clients: has('admin') ? all.clients : [],
       timelog: has('admin', 'teamleader') ? all.timelog : all.timelog.filter((t) => t.email === user.email),
@@ -65,7 +65,7 @@
     const KEY = 'mrb_demo_v7';
     const FORM_ROLES = { inspection: ['teamleader', 'admin'], stock: ['teamleader', 'restocker', 'admin'], shift: ['admin'], client: ['admin'], service: ['admin', 'teamleader', 'worker'] };
     const CLIENT_FACING = ['client', 'service'];
-    const STATUSES = ['Scheduled', 'In progress', 'Completed', 'Cancelled'];
+    const STATUSES = ['Scheduled', 'In progress', 'Submitted', 'Completed', 'Cancelled'];
     let db = null;
     let user = null;
 
@@ -183,7 +183,16 @@
         save();
         return i >= 0 ? db.jobs[i] : db.jobs[db.jobs.length - 1];
       },
-      setJobStatus({ jobId, status }) { const j = jobFor(jobId); j.status = status; save(); return j; },
+      setJobStatus({ jobId, status }) {
+        if (status === 'Submitted' || status === 'Completed') throw new Error('A job is marked Submitted when its work report is sent in, and Completed when that report is reviewed.');
+        const j = jobFor(jobId); j.status = status; save(); return j;
+      },
+      saveMyProfile(d) {
+        const s = db.staff.find((x) => x.email === user.email);
+        const rec = { phone: String(d.phone || '').slice(0, 40), address: String(d.address || '').slice(0, 200), dob: /^\d{4}-\d{2}-\d{2}$/.test(d.dob || '') ? d.dob : '',
+          emergencyName: String(d.emergencyName || '').slice(0, 100), emergencyPhone: String(d.emergencyPhone || '').slice(0, 40) };
+        Object.assign(s, rec); save(); return rec;
+      },
       saveClient({ client }) { need('admin'); const c = Object.assign({ clientId: uid('C') }, client); db.clients.push(c); save(); return c; },
       clock(d) {
         const r = { logId: uid('T'), email: user.email, name: user.name, jobId: d.jobId || '', type: d.type, timestamp: iso(new Date()), lat: d.lat, lng: d.lng, accuracy: d.accuracy, address: d.address || '' };
@@ -198,6 +207,7 @@
         const r = { reportId: d.reportId, type: d.type, title: d.title, site: d.site, date: d.date, email: user.email, name: user.name, summary: d.summary,
           issues: d.issues, urgent: d.urgent, data: d.data, docUrl: '', signatureUrl: '', timestamp: iso(new Date()), lat: d.lat, lng: d.lng, address: d.address, status: 'Submitted' };
         db.reports.push(r);
+        if (d.jobId) { const jb = db.jobs.find((x) => x.jobId === d.jobId); if (jb) { r.jobId = jb.jobId; jb.status = 'Submitted'; } }
         if (d.type === 'stock') {
           (d.counts || []).forEach((c) => {
             if (c.qty === '' || c.qty == null) return;
@@ -238,6 +248,7 @@
         if (r.email === user.email && !isTop(user)) throw new Error('Someone else must review your own report.');
         Object.assign(r, { status: r.status === 'Sent' ? 'Sent' : 'Reviewed', reviewedBy: user.name, reviewedAt: iso(new Date()), reviewNote: d.note || '',
           followUpClosed: ['Yes', 'No', 'Not applicable'].includes(d.followUpClosed) ? d.followUpClosed : 'Not applicable', closeOutRef: d.closeOutRef || '' });
+        if (r.jobId) { const jb = db.jobs.find((x) => x.jobId === r.jobId); if (jb) jb.status = 'Completed'; }
         save(); return r;
       },
       markReportSent(d) {
