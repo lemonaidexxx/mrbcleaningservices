@@ -35,7 +35,7 @@
   /* ----------------------------------------------------------- access rules */
   // What each role may see. Mirrors load_() in apps-script/Code.gs; used by the demo store
   // and by the Super Admin's "preview as role" view.
-  const ROLES = ['superadmin', 'executive', 'admin', 'supervisor', 'teamleader', 'cleaner', 'restocker'];
+  const ROLES = ['superadmin', 'executive', 'admin', 'teamleader', 'worker', 'restocker'];
   const TOP = ['superadmin', 'executive'];
   const isTop = (u) => TOP.some((r) => u.roles.includes(r));
   function scope(all, user) {
@@ -44,26 +44,26 @@
     const jobs = has('admin') ? all.jobs : all.jobs.filter(mine);
     const ids = new Set(jobs.map((j) => j.jobId));
     let photos = has('admin') ? all.photos : all.photos.filter((p) => ids.has(p.jobId));
-    if (has('teamleader', 'supervisor')) photos = photos.concat(all.photos.filter((p) => /^R-/.test(p.jobId) && !photos.includes(p)));
+    if (has('teamleader', 'admin')) photos = photos.concat(all.photos.filter((p) => /^R-/.test(p.jobId) && !photos.includes(p)));
     return {
       user, statuses: all.statuses || ['Scheduled', 'In progress', 'Completed', 'Cancelled'], roles: ROLES,
       staff: all.staff.filter((s) => s.active || has()).map((s) => Object.assign({}, s, { phone: has() ? s.phone : '' })),
       jobs, photos, settings: all.settings || {},
       clients: has('admin') ? all.clients : [],
-      timelog: has('admin', 'supervisor', 'teamleader') ? all.timelog : all.timelog.filter((t) => t.email === user.email),
+      timelog: has('admin', 'teamleader') ? all.timelog : all.timelog.filter((t) => t.email === user.email),
       signoffs: has('admin') ? all.signoffs : all.signoffs.filter((s) => ids.has(s.jobId)),
-      inventory: has('restocker', 'cleaner', 'teamleader', 'supervisor') ? all.inventory : [],
-      moves: has('restocker', 'teamleader', 'supervisor') ? all.moves : [],
+      inventory: has('restocker', 'worker', 'teamleader', 'admin') ? all.inventory : [],
+      moves: has('restocker', 'teamleader', 'admin') ? all.moves : [],
       sales: has('admin') ? all.sales : [],
-      reports: has('admin', 'supervisor', 'teamleader') ? all.reports : all.reports.filter((r) => r.email === user.email),
-      feedback: has('admin', 'supervisor', 'teamleader') ? (all.feedback || []).map((f) => Object.assign({}, f, { token: undefined })) : [],
+      reports: has('admin', 'teamleader') ? all.reports : all.reports.filter((r) => r.email === user.email),
+      feedback: has('admin', 'teamleader') ? (all.feedback || []).map((f) => Object.assign({}, f, { token: undefined })) : [],
     };
   }
 
   /* ------------------------------------------------------------ demo store */
   const Demo = (function () {
-    const KEY = 'mrb_demo_v6';
-    const FORM_ROLES = { inspection: ['teamleader', 'supervisor'], stock: ['teamleader', 'restocker', 'supervisor'], shift: ['supervisor'], client: ['supervisor'], service: ['supervisor', 'teamleader', 'cleaner'] };
+    const KEY = 'mrb_demo_v7';
+    const FORM_ROLES = { inspection: ['teamleader', 'admin'], stock: ['teamleader', 'restocker', 'admin'], shift: ['admin'], client: ['admin'], service: ['admin', 'teamleader', 'worker'] };
     const CLIENT_FACING = ['client', 'service'];
     const STATUSES = ['Scheduled', 'In progress', 'Completed', 'Cancelled'];
     let db = null;
@@ -82,10 +82,10 @@
         { email: 'owner@demo.mrb', name: 'Mia Santos', roles: ['superadmin'], phone: '', active: true },
         { email: 'ben@demo.mrb', name: 'Ben Cruz', roles: ['executive'], phone: '', active: true },
         { email: 'sam@demo.mrb', name: 'Sam Nguyen', roles: ['admin'], phone: '', active: true },
-        { email: 'kim@demo.mrb', name: 'Kim Reyes', roles: ['supervisor'], phone: '', active: true },
-        { email: 'ana@demo.mrb', name: 'Ana Lopez', roles: ['cleaner'], phone: '', active: true },
-        { email: 'raj@demo.mrb', name: 'Raj Patel', roles: ['teamleader', 'cleaner'], phone: '', active: true },
-        { email: 'lee@demo.mrb', name: 'Lee Chen', roles: ['restocker', 'cleaner'], phone: '', active: true },
+        { email: 'kim@demo.mrb', name: 'Kim Reyes', roles: ['admin'], phone: '', active: true },
+        { email: 'ana@demo.mrb', name: 'Ana Lopez', roles: ['worker'], phone: '', active: true },
+        { email: 'raj@demo.mrb', name: 'Raj Patel', roles: ['teamleader', 'worker'], phone: '', active: true },
+        { email: 'lee@demo.mrb', name: 'Lee Chen', roles: ['restocker', 'worker'], phone: '', active: true },
       ];
       const clients = [
         { clientId: 'C-1', name: 'Harbour View Offices', phone: '', email: '', address: '12 George St, Parramatta NSW', notes: '' },
@@ -232,7 +232,7 @@
         save(); return rec;
       },
       reviewReport(d) {
-        need('supervisor');
+        need('admin');
         const r = db.reports.find((x) => x.reportId === d.reportId);
         if (!r) throw new Error('Report not found.');
         if (r.email === user.email && !isTop(user)) throw new Error('Someone else must review your own report.');
@@ -241,7 +241,7 @@
         save(); return r;
       },
       markReportSent(d) {
-        need('supervisor');
+        need('admin');
         const r = db.reports.find((x) => x.reportId === d.reportId);
         if (!r) throw new Error('Report not found.');
         if (!CLIENT_FACING.includes(r.type)) throw new Error('Only client reports are sent to clients.');
@@ -250,7 +250,7 @@
         save(); return r;
       },
       sendReport(d) {
-        need('supervisor');
+        need('admin');
         const r = db.reports.find((x) => x.reportId === d.reportId);
         if (!r) throw new Error('Report not found.');
         if (!CLIENT_FACING.includes(r.type)) throw new Error('Only client reports are sent to clients.');
@@ -270,14 +270,14 @@
         return { report: r, feedback: feedback && Object.assign({}, feedback, { token: undefined }) };
       },
       flagStock(d) {
-        need('restocker', 'cleaner', 'teamleader', 'supervisor');
+        need('restocker', 'worker', 'teamleader', 'admin');
         const it = db.inventory.find((x) => x.itemId === d.itemId);
         Object.assign(it, d.on ? { flagged: true, flaggedBy: user.name, flaggedAt: iso(new Date()) } : { flagged: false, flaggedBy: '', flaggedAt: '' });
         const m = { moveId: uid('M'), itemId: it.itemId, site: it.site, item: it.item, change: 0, reason: d.on ? 'Flagged low' : 'Flag cleared', jobId: '', email: user.email, name: user.name, timestamp: iso(new Date()) };
         db.moves.push(m); save(); return { item: it, move: m };
       },
       moveStock(d) {
-        need('restocker', 'cleaner', 'teamleader', 'supervisor');
+        need('restocker', 'worker', 'teamleader', 'admin');
         const change = Number(d.change);
         if (!change) throw new Error('Enter how many were added or used.');
         if (change > 0 && !has('restocker')) throw new Error('Only restockers can add stock.');
@@ -307,7 +307,7 @@
         save(); return { ok: true };
       },
       requestFeedback({ site, clientName, email }) {
-        need('supervisor', 'teamleader', 'admin');
+        need('admin', 'teamleader');
         if (!site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email || '')) throw new Error('Enter the site and a valid client email.');
         const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         const rec = { token, site, clientName: clientName || '', clientEmail: email, requestedBy: user.name, requestedAt: new Date().toISOString(), rating: '', comment: '', request: '', submittedAt: '' };

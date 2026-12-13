@@ -23,21 +23,20 @@
   const me = () => S.data.user;
   const isTop = () => me().roles.includes('superadmin') || me().roles.includes('executive'); // sees and approves everything
   const has = (...r) => isTop() || r.some((x) => me().roles.includes(x));
-  // A cleaner with no lead role: no clock-in and no customer sign-off.
-  const cleanerOnly = () => !has('teamleader', 'supervisor', 'admin');
+  // A worker with no lead role: no clock-in and no customer sign-off.
+  const cleanerOnly = () => !has('teamleader', 'admin');
   const isSuper = () => me().roles.includes('superadmin'); // also manages the team and previews other roles
   // Roles as the Mr. B folder names them.
   const ROLE_INFO = {
     superadmin: { label: 'Super Admin', desc: 'Everything, plus the Team page (add staff, set roles) and previewing the app as any person or role.' },
     executive: { label: 'Executive', desc: 'Like a manager: sees everything, reviews any report (including their own) and sends client reports.' },
-    admin: { label: 'Admin', desc: 'Schedules and assigns jobs, manages clients, records sales and payments, sees photos, sign-offs and all site reports.' },
-    supervisor: { label: 'Site Supervisor', desc: 'Completes the Cleaning Supervisor Shift Report and Handover and the Daily Shift Report & Handover (client), reviews Team Leader checks and client service reports, and sends client reports once reviewed. Sees attendance, stock and every site report.' },
+    admin: { label: 'Admin', desc: 'Schedules and assigns jobs, manages clients, records sales and payments, sees photos, sign-offs and all site reports. Completes the Cleaning Supervisor Shift Report and Handover and the Daily Shift Report & Handover (client), reviews Team Leader checks and client service reports, sends client reports once reviewed, and assigns who receives each site\'s handover.' },
     teamleader: { label: 'Team Leader', desc: 'Completes the Daily Site Inspection (opening check and closing inspection) and the Stock Count, and can write a Cleaning Service Report.' },
-    cleaner: { label: 'Cleaner', desc: 'Sees their own jobs, takes photos, logs supplies used, flags low stock and can write a Cleaning Service Report.' },
+    worker: { label: 'Worker', desc: 'Sees their own jobs, takes photos, logs supplies used, flags low stock and can write a Cleaning Service Report.' },
     restocker: { label: 'Restocker', desc: 'Manages supplies, restocks, the shopping list and stock counts.' },
   };
   const roleLabel = (r) => (ROLE_INFO[r] || { label: r }).label;
-  const canReview = () => has('supervisor');
+  const canReview = () => has('admin');
   const CLIENT_FACING = ['client', 'service'];
   const needsReview = (r) => !r.reviewedBy && (['shift', 'client', 'service'].includes(r.type) || r.urgent);
 
@@ -118,11 +117,19 @@
     try { const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return p.exp * 1000 > Date.now() + 60000; } catch (e) { return false; }
   }
 
+  // Name, email and photo from the Google sign-in token (shown before the Staff sheet has the photo).
+  function googleProfile(token) {
+    try {
+      const p = JSON.parse(decodeURIComponent(escape(atob(String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))));
+      return { email: String(p.email || '').toLowerCase(), picture: /^https:\/\//.test(p.picture || '') ? p.picture : '' };
+    } catch (e) { return null; }
+  }
   async function startSession(credential) {
     if (S.starting) return;               // ignore a second sign-in while one is loading
     S.starting = true;
     S.full = null; S.previewKey = ''; API.setReadOnly(false);
     if (credential) { API.setToken(credential); sessionStorage.setItem('mrb_token', credential); }
+    S.google = googleProfile(credential || sessionStorage.getItem('mrb_token'));
     const card = $('.login-card');
     if (card) card.insertAdjacentHTML('beforeend', '<p class="muted small" id="signing-in">Signing you in… this can take up to 10 seconds.</p>');
     let err = null;
@@ -197,10 +204,15 @@
   };
 
   // Profile photos are stored on the Staff sheet as a small JPEG.
-  const photoOf = (email) => { const all = S.full || S.data; const s = all && all.staff.find((x) => x.email === email); return (s && s.photo) || ''; };
+  // Their own uploaded photo, else their Google account photo.
+  const ownPhotoOf = (email) => { const all = S.full || S.data; const s = all && all.staff.find((x) => x.email === email); return (s && s.photo) || ''; };
+  const photoOf = (email) => {
+    const all = S.full || S.data; const s = all && all.staff.find((x) => x.email === email);
+    return (s && (s.photo || s.googlePhoto)) || (S.google && S.google.email === email ? S.google.picture : '') || '';
+  };
   const av = (email, name, cls) => {
     const p = photoOf(email);
-    return p ? `<img class="avatar ${cls || ''}" src="${esc(p)}" alt="" title="${esc(name)}">` : `<span class="avatar ${cls || ''}" title="${esc(name)}">${esc(initials(name))}</span>`;
+    return p ? `<img class="avatar ${cls || ''}" src="${esc(p)}" alt="" title="${esc(name)}" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:this.className,textContent:${esc(JSON.stringify(initials(name)))}}))">` : `<span class="avatar ${cls || ''}" title="${esc(name)}">${esc(initials(name))}</span>`;
   };
   function shrinkPhoto(file) {
     return new Promise((resolve, reject) => {
@@ -217,18 +229,18 @@
     });
   }
   function profileForm() {
-    const u = me(), p = photoOf(u.email);
+    const u = me(), p = ownPhotoOf(u.email), g = !p && photoOf(u.email);
     const m = modal('My profile', `<div class="profile">
         ${av(u.email, u.name, 'xl')}
-        <div><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small><small>${esc(u.roles.map(roleLabel).join(' + '))}</small></div></div>
+        <div><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small><small>${esc(u.roles.map(roleLabel).join(' + '))}</small>${g ? '<small class="muted">Photo from your Google account</small>' : ''}</div></div>
       <input type="file" accept="image/*" id="pf-file" hidden>
-      <div class="form-actions">${p ? '<button type="button" class="btn ghost" id="pf-remove">Remove photo</button>' : '<button type="button" class="btn ghost" data-act="close">Close</button>'}
-        <button type="button" class="btn" id="pf-pick">${p ? 'Change photo' : 'Add profile photo'}</button></div>`, { noFocus: true });
+      <div class="form-actions">${p ? '<button type="button" class="btn ghost" id="pf-remove">Use Google photo</button>' : '<button type="button" class="btn ghost" data-act="close">Close</button>'}
+        <button type="button" class="btn" id="pf-pick">${p || g ? 'Change photo' : 'Add profile photo'}</button></div>`, { noFocus: true });
     const input = m.querySelector('#pf-file');
     const save = (photo) => run('Saving photo…', async () => {
       await API.call('setMyPhoto', { photo });
       [S.data, S.full].forEach((d) => { const s = d && d.staff.find((x) => x.email === u.email); if (s) s.photo = photo; });
-      closeModal(); render(); toast(photo ? 'Photo saved' : 'Photo removed');
+      closeModal(); render(); toast(photo ? 'Photo saved' : 'Using your Google photo');
     });
     m.querySelector('#pf-pick').addEventListener('click', () => input.click());
     input.addEventListener('change', async () => {
@@ -240,10 +252,10 @@
 
   const TABS = [
     { id: 'overview', label: 'Overview', icon: '◎', ok: () => true },
-    { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'supervisor', 'admin') },
+    { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'admin') },
     { id: 'schedule', label: 'Schedule', icon: '▦', ok: () => has('admin') },
-    { id: 'myjobs', label: 'My jobs', icon: '✓', ok: () => me().roles.includes('cleaner') || S.data.jobs.some((j) => emails(j).includes(me().email)) },
-    { id: 'stock', label: 'Stock', icon: '▤', ok: () => has('restocker', 'teamleader', 'supervisor') },
+    { id: 'myjobs', label: 'My jobs', icon: '✓', ok: () => me().roles.includes('worker') || S.data.jobs.some((j) => emails(j).includes(me().email)) },
+    { id: 'stock', label: 'Stock', icon: '▤', ok: () => has('restocker', 'teamleader', 'admin') },
     { id: 'sales', label: 'Sales', icon: '$', ok: () => has('admin') },
     { id: 'records', label: 'Photos & sign-offs', icon: '◉', ok: () => has('admin') },
     { id: 'team', label: 'Team', icon: '☺', ok: () => isSuper() },
@@ -253,7 +265,7 @@
   function roleSees(r, t) {
     const saved = S.data.user;
     S.data.user = { email: '-', name: '-', roles: [r] };
-    try { return r === 'cleaner' && t.id === 'myjobs' ? true : t.ok(); } finally { S.data.user = saved; }
+    try { return r === 'worker' && t.id === 'myjobs' ? true : t.ok(); } finally { S.data.user = saved; }
   }
   const defaultView = () => (tabs()[0] || { id: 'myjobs' }).id;
 
@@ -372,7 +384,7 @@
 
   /* ------------------------------------------------------ client feedback */
   const stars = (n) => '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
-  const canAskFeedback = () => has('supervisor', 'teamleader', 'admin');
+  const canAskFeedback = () => has('admin', 'teamleader');
   function feedbackCard() {
     if (!canAskFeedback()) return '';
     const list = (S.data.feedback || []).slice().sort((a, b) => String(b.submittedAt || b.requestedAt).localeCompare(String(a.submittedAt || a.requestedAt)));
@@ -386,12 +398,12 @@
     </section>`;
   }
   /* ---------------------------------------------------- handover assignment */
-  const handoverNames = () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['supervisor', 'teamleader', 'admin', 'executive', 'superadmin'].includes(r))).map((s) => s.name).sort();
+  const handoverNames = () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['admin', 'teamleader', 'executive', 'superadmin'].includes(r))).map((s) => s.name).sort();
   function handoverCard() {
     if (!has('admin')) return '';
     const set = S.data.settings || {};
     return `<section class="card"><div class="page-head"><h2>Shift handover</h2><button class="btn sm" data-act="edit-handover">Assign</button></div>
-      <p class="muted">Who receives the Cleaning Supervisor Shift Report and Handover at each site. Supervisors see this name on the form and cannot change it.</p>
+      <p class="muted">Who receives the Cleaning Supervisor Shift Report and Handover at each site. The person filling in the form sees this name and cannot change it.</p>
       <ul class="list">${cfg.SITES.map((s) => `<li><div><strong>${esc(s)}</strong><small>${set['handover:' + s] ? esc(set['handover:' + s]) : 'Not assigned'}</small></div></li>`).join('')}</ul></section>`;
   }
   function handoverForm() {
@@ -457,11 +469,11 @@
       }
       // Each role adds its own parts, so someone with several roles sees all of them on one page.
       const show = {
-        mine: !own && (u.roles.includes('cleaner') || mineToday.length > 0),
+        mine: !own && (u.roles.includes('worker') || mineToday.length > 0),
         jobs: has('admin'),
-        checks: has('teamleader', 'supervisor', 'admin'),
+        checks: has('teamleader', 'admin'),
         sales: has('admin'),
-        stock: has('restocker', 'teamleader', 'supervisor'),
+        stock: has('restocker', 'teamleader', 'admin'),
       };
       const clock = myClock();
       const k = [];
@@ -514,7 +526,7 @@
       const from = ymd(days[0]), to = ymd(days[6]);
       const jobs = S.data.jobs.filter((j) => j.date >= from && j.date <= to).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
       const dist = distribution(jobs.filter((j) => j.status !== 'Cancelled'));
-      const idle = S.data.staff.filter((s) => s.active && s.roles.includes('cleaner') && !dist.some((d) => d.email === s.email));
+      const idle = S.data.staff.filter((s) => s.active && s.roles.includes('worker') && !dist.some((d) => d.email === s.email));
       return `
         <div class="page-head"><h1 class="page-title">Schedule</h1>
           <div class="row"><button class="btn ghost" data-act="week" data-d="-7" aria-label="Previous week">‹</button>
@@ -598,7 +610,7 @@
       const inv = S.data.inventory.filter((i) => (i.site || sites[0]) === S.stockSite).sort((a, b) => (Number(a.qty) <= Number(a.minQty) ? 0 : 1) - (Number(b.qty) <= Number(b.minQty) ? 0 : 1) || a.item.localeCompare(b.item));
       const isLow = (i) => Number(i.qty) <= Number(i.minQty);
       const low = inv.filter((i) => isLow(i) || i.flagged);
-      const canFlag = has('restocker', 'cleaner', 'teamleader', 'supervisor');
+      const canFlag = has('restocker', 'worker', 'teamleader', 'admin');
       const flagBtn = (i) => canFlag ? `<button class="btn sm ghost flag-btn ${i.flagged ? 'on' : ''}" data-act="flag" data-id="${esc(i.itemId)}" title="${i.flagged ? 'Clear the low-stock flag' : 'Flag as running low'}">${i.flagged ? '⚑ Flagged' : '⚑ Flag low'}</button>` : '';
       const siteMoves = (S.data.moves || []).filter((m) => (m.site || (S.data.inventory.find((x) => x.itemId === m.itemId) || {}).site || S.stockSite) === S.stockSite);
       const moveLine = (m) => {
@@ -608,7 +620,7 @@
       };
       return `
         <div class="page-head"><h1 class="page-title">Stock</h1><div class="row">
-          ${has('teamleader', 'restocker', 'supervisor') ? '<button class="btn ghost" data-act="open-form" data-form="stock">Stock count</button>' : ''}
+          ${has('teamleader', 'restocker', 'admin') ? '<button class="btn ghost" data-act="open-form" data-form="stock">Stock count</button>' : ''}
           ${has('restocker') ? '<button class="btn" data-act="edit-item">+ New item</button>' : ''}</div></div>
         <div class="row site-tabs">${sites.map((s) => `<button class="chip ${s === S.stockSite ? 'on' : ''}" data-act="stock-site" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>
         <div class="kpis">${kpi('Items', inv.length, '')}${kpi('Low', low.length, '', low.length ? 'warn' : '')}${kpi('Last count', (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? niceDate(r.date) : '—'; })(), (() => { const r = lastReport(S.stockSite, (x) => x.type === 'stock'); return r ? r.name : ''; })())}</div>
@@ -852,8 +864,8 @@
       handoverNames,
       handoverFor: (site) => (S.data.settings || {})['handover:' + site] || '',
       staffNames: () => S.data.staff.filter((s) => s.active).map((s) => s.name),
-      fieldStaffNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['cleaner', 'teamleader', 'supervisor', 'restocker'].includes(r))).map((s) => s.name),
-      teamLeaderNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => r === 'teamleader' || r === 'supervisor')).map((s) => s.name).sort(),
+      fieldStaffNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['worker', 'teamleader', 'admin', 'restocker'].includes(r))).map((s) => s.name),
+      teamLeaderNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => r === 'teamleader' || r === 'admin')).map((s) => s.name).sort(),
       sitesAndClients: () => [...new Set(cfg.SITES.concat(S.data.clients.map((c) => c.name)))],
       inventory: () => S.data.inventory,
       reports: () => S.data.reports,
@@ -926,7 +938,7 @@
   /* --------------------------------------------------------- forms */
   function jobForm(j) {
     j = j || {};
-    const staff = S.data.staff.filter((s) => s.active).sort((a, b) => (b.roles.includes('cleaner') - a.roles.includes('cleaner')) || a.name.localeCompare(b.name));
+    const staff = S.data.staff.filter((s) => s.active).sort((a, b) => (b.roles.includes('worker') - a.roles.includes('worker')) || a.name.localeCompare(b.name));
     const sel = emails(j);
     const m = modal(j.jobId ? 'Edit job' : 'New job', `<form data-form="job" class="form">
       <input type="hidden" name="jobId" value="${esc(j.jobId || '')}">
@@ -986,7 +998,7 @@
   }
 
   function staffForm(s) {
-    s = s || { roles: ['cleaner'], active: true };
+    s = s || { roles: ['worker'], active: true };
     modal(s.email ? 'Edit staff' : 'Add staff', `<form data-form="staff" class="form">
       <label>Google account email<input type="email" name="email" value="${esc(s.email || '')}" ${s.email ? 'readonly' : ''} required placeholder="name@gmail.com"></label>
       <div class="cols2"><label>Name<input name="name" value="${esc(s.name || '')}" required></label><label>Phone<input name="phone" type="tel" value="${esc(s.phone || '')}"></label></div>

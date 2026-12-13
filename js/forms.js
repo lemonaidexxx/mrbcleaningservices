@@ -76,7 +76,7 @@
     inspection: {
       title: 'Daily Site Inspection',
       icon: '✔',
-      roles: ['teamleader', 'supervisor'],
+      roles: ['teamleader', 'admin'],
       intro: 'Complete the OPENING check at shift start and the CLOSING inspection before leaving. Record actual conditions; do not mark incomplete work as completed. Report urgent safety issues to management immediately.',
       cautions: ['Record the actual site condition.', 'Do not mark incomplete work as completed.', 'Report urgent safety issues to management straight away.'],
       sections: [
@@ -117,7 +117,7 @@
     stock: {
       title: 'Stock Count & Replenishment',
       icon: '▤',
-      roles: ['teamleader', 'restocker', 'supervisor'],
+      roles: ['teamleader', 'restocker', 'admin'],
       intro: 'Count stock on hand; record any damaged items and replenishment requests. Submit weekly or whenever supplies need ordering.',
       cautions: ['Count what is actually on hand.', 'Record damaged items and what needs replacing.'],
       sections: [
@@ -147,7 +147,7 @@
     shift: {
       title: 'Cleaning Supervisor Shift Report and Handover',
       icon: '☰',
-      roles: ['supervisor'],
+      roles: ['admin'],
       intro: 'Complete at the end of every shift. Tick completed items, record exceptions, attach clear evidence, and identify anything the next supervisor must follow up.',
       cautions: ['Record any exceptions with photo evidence.', 'Hand over anything the next supervisor must follow up.', 'Escalate urgent matters before you leave.'],
       sections: [
@@ -167,9 +167,9 @@
           { id: 'overall', type: 'radio', label: 'Overall result', options: ['Excellent', 'Satisfactory', 'Needs attention'], required: true },
           { id: 'keySummary', type: 'textarea', label: 'Key summary', hint: 'The most important result, issue, or handover note (1–2 sentences).', required: true, phrases: ['All work completed, no issues.', 'Work completed; minor issues noted.', 'Some work not completed – see exceptions.', 'Handover items for next shift.'] },
         ] },
-        { title: 'Cleaner Attendance and Time Record', note: 'Filled in from today\'s clock-ins at this site. Check and adjust.', fields: [
-          { id: 'attendance', type: 'table', label: 'Attendance', prefill: 'attendance', addLabel: 'Add cleaner', columns: [
-            { id: 'name', label: 'Cleaner name', type: 'staffSelect' }, { id: 'area', label: 'Role or area', type: 'pickAdd', options: ROLE_AREAS }, { id: 'rostered', label: 'Rostered', type: 'time' },
+        { title: 'Worker Attendance and Time Record', note: 'Filled in from today\'s clock-ins at this site. Check and adjust.', fields: [
+          { id: 'attendance', type: 'table', label: 'Attendance', prefill: 'attendance', addLabel: 'Add worker', columns: [
+            { id: 'name', label: 'Worker name', type: 'staffSelect' }, { id: 'area', label: 'Role or area', type: 'pickAdd', options: ROLE_AREAS }, { id: 'rostered', label: 'Rostered', type: 'time' },
             { id: 'in', label: 'Clock in', type: 'time' }, { id: 'break', label: 'Break (min)', type: 'number' }, { id: 'out', label: 'Clock out', type: 'time' },
             { id: 'hours', label: 'Hours', computed: 'hours' }, { id: 'initial', label: 'Supervisor sign-off', type: 'initial' }] },
           { id: 'attendanceExceptions', type: 'table', label: 'Attendance exceptions', rows: 0, addLabel: 'Add exception', columns: [
@@ -191,7 +191,7 @@
             { area: 'Waste and recycling', task: 'Separate remove liners clean bins' },
             { area: 'Scheduled or external task', task: '' }],
           columns: [{ id: 'area', label: 'Area or location', list: AREAS }, { id: 'task', label: 'Task', wide: true },
-            { id: 'status', label: 'Status', type: 'select', options: ['Done', 'Partial', 'Not done'] }, { id: 'cleaner', label: 'Cleaner', type: 'staff' },
+            { id: 'status', label: 'Status', type: 'select', options: ['Done', 'Partial', 'Not done'] }, { id: 'cleaner', label: 'Worker', type: 'staff' },
             { id: 'time', label: 'Time checked', type: 'time' }, { id: 'notes', label: 'Quality or notes', wide: true }] },
         ] },
         { title: 'Supervisor Quality Inspection', fields: [
@@ -238,7 +238,7 @@
         { title: 'Supervisor Declaration and Sign Off', note: 'Quick completion rule: if it was not completed, explain why, record the immediate control, assign an owner, and set a due time. Manager Review is added when management reviews this report in the app.', fields: [
           { id: 'declaration', type: 'declaration', text: 'I confirm this report is accurate to the best of my knowledge, urgent matters were escalated, and the next shift or manager received the handover where required.', required: true },
           { id: 'completedBy', type: 'text', label: 'Completed by', default: 'me', readonly: true },
-          { id: 'position', type: 'text', label: 'Position', default: 'Site Supervisor' },
+          { id: 'position', type: 'text', label: 'Position', default: 'Admin' },
           { id: 'handoverTo', type: 'handover', label: 'Handover received by' },
           { id: 'handoverAt', type: 'datetime-local', label: 'Received at' },
           { id: 'selfie', type: 'selfie', label: 'Sign-off selfie', required: true, hint: 'Take a selfie to confirm it is you signing off.' },
@@ -256,7 +256,7 @@
     service: {
       title: 'Cleaning Service Report',
       icon: '★',
-      roles: ['supervisor', 'teamleader', 'cleaner'],
+      roles: ['admin', 'teamleader', 'worker'],
       intro: 'Client-facing service evidence: brief comments and clear before-and-after photos.',
       cautions: ['Keep comments short and client-ready.', 'Before and after photos must show the same area.'],
       sections: [
@@ -302,7 +302,7 @@
     client: {
       title: 'Daily Shift Report & Handover',
       icon: '✉',
-      roles: ['supervisor'],
+      roles: ['admin'],
       intro: 'Client-facing summary, prepared from the daily inspection and scheduled-task checklists. Do not copy the full checklist: if a task was missed or an issue found, record the reason, action taken, responsible person and follow-up date.',
       cautions: ['Check every filled-in answer is correct.', 'For anything missed: give the reason, action, person responsible and follow-up date.', 'This report goes to the client after review.'],
       autofill: true,

@@ -19,27 +19,27 @@
 
 const GOOGLE_CLIENT_ID = '1076884967475-0ik9thkqflien716rnek5pmr9hfc8j93.apps.googleusercontent.com';
 const TZ = 'Australia/Sydney';
-const ROLES = ['superadmin', 'executive', 'admin', 'supervisor', 'teamleader', 'cleaner', 'restocker'];
+const ROLES = ['superadmin', 'executive', 'admin', 'teamleader', 'worker', 'restocker'];
 // Super Admin and Executive may do everything; only a Super Admin manages the team and previews other roles.
 const TOP_ROLES = ['superadmin', 'executive'];
 // Older role names, read as the new ones.
-const OLD_ROLES = { owner: 'superadmin', manager: 'executive', scheduler: 'admin', sales: 'admin' };
+const OLD_ROLES = { owner: 'superadmin', manager: 'executive', scheduler: 'admin', sales: 'admin', supervisor: 'admin', cleaner: 'worker' };
 // Who may submit each in-app form (Super Admin and Executive always may). Matches the Mr. B folder:
 // Team Leaders do the daily inspection and stock count, the Site Supervisor does the
 // supervisor shift report and the client reports, and management reviews and sends.
 const FORM_ROLES = {
-  inspection: ['teamleader', 'supervisor'],
-  stock: ['teamleader', 'restocker', 'supervisor'],
-  shift: ['supervisor'],
-  client: ['supervisor'],
-  service: ['supervisor', 'teamleader', 'cleaner'],
+  inspection: ['teamleader', 'admin'],
+  stock: ['teamleader', 'restocker', 'admin'],
+  shift: ['admin'],
+  client: ['admin'],
+  service: ['admin', 'teamleader', 'worker'],
 };
 // Client-facing reports go through Prepared by -> Reviewed by -> Date sent.
 const CLIENT_FACING = ['client', 'service'];
-const REVIEW_ROLES = ['supervisor']; // Super Admin and Executive always may
+const REVIEW_ROLES = ['admin']; // Super Admin and Executive always may
 
 const SHEETS = {
-  Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo'],
+  Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo', 'GooglePhoto'],
   Feedback:   ['Token', 'Site', 'ReportId', 'ClientEmail', 'ClientName', 'RequestedBy', 'RequestedAt', 'Rating', 'Comment', 'Request', 'SubmittedAt'],
   Clients:    ['ClientId', 'Name', 'Phone', 'Email', 'Address', 'Notes', 'Created'],
   Jobs:       ['JobId', 'Date', 'Start', 'End', 'ClientId', 'ClientName', 'Address', 'Service', 'AssignedEmails',
@@ -127,7 +127,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '8';
+const SCHEMA_VERSION = '9';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -205,13 +205,17 @@ function authenticate_(token) {
     const info = JSON.parse(res.getContentText());
     if (info.aud !== GOOGLE_CLIENT_ID) throw new Error('Sign-in was for a different app.');
     if (String(info.email_verified) !== 'true') throw new Error('Your Google email is not verified.');
-    ident = { email: String(info.email).toLowerCase(), googleName: info.name || '' };
+    ident = { email: String(info.email).toLowerCase(), googleName: info.name || '', picture: /^https:\/\//.test(info.picture || '') ? info.picture : '', fresh: true };
     const ttl = Math.max(60, Math.min(3000, Number(info.exp) - Math.floor(Date.now() / 1000) - 60));
     cache.put(key, JSON.stringify(ident), ttl);
   }
   const staff = rows_('Staff').filter(function (s) { return s.email === ident.email; })[0];
   if (!staff || !truthy_(staff.active)) {
     throw new Error(ident.email + ' is not on the MRB staff list. Ask a Super Admin to add you.');
+  }
+  // Keep their Google account photo on the Staff sheet; it is the default profile photo.
+  if (ident.fresh && ident.picture && staff.googlePhoto !== ident.picture) {
+    try { update_('Staff', 'email', staff.email, { googlePhoto: ident.picture }); } catch (e) {}
   }
   return { email: staff.email, name: staff.name || ident.googleName || staff.email, roles: parseRoles_(staff.roles) };
 }
@@ -247,7 +251,7 @@ function need_(u) {
 function load_(u) {
   const out = { user: u, statuses: JOB_STATUSES, roles: ROLES };
   out.staff = rows_('Staff').filter(function (s) { return truthy_(s.active) || has_(u); })
-    .map(function (s) { return { email: s.email, name: s.name, roles: parseRoles_(s.roles), phone: has_(u) ? s.phone : '', active: truthy_(s.active), photo: String(s.photo || '') }; });
+    .map(function (s) { return { email: s.email, name: s.name, roles: parseRoles_(s.roles), phone: has_(u) ? s.phone : '', active: truthy_(s.active), photo: String(s.photo || ''), googlePhoto: String(s.googlePhoto || '') }; });
 
   const allJobs = rows_('Jobs');
   const mine = function (j) { return splitEmails_(j.assignedEmails).indexOf(u.email) >= 0; };
@@ -256,20 +260,20 @@ function load_(u) {
   out.jobs.forEach(function (j) { jobIds[j.jobId] = true; });
 
   out.clients = has_(u, 'admin') ? rows_('Clients') : [];
-  out.timelog = has_(u, 'admin', 'supervisor', 'teamleader') ? rows_('TimeLog') : rows_('TimeLog').filter(function (t) { return t.email === u.email; });
+  out.timelog = has_(u, 'admin', 'teamleader') ? rows_('TimeLog') : rows_('TimeLog').filter(function (t) { return t.email === u.email; });
   out.photos = has_(u, 'admin') ? rows_('Photos') : rows_('Photos').filter(function (p) { return jobIds[p.jobId]; });
   out.signoffs = has_(u, 'admin') ? rows_('Signoffs') : rows_('Signoffs').filter(function (s) { return jobIds[s.jobId]; });
-  out.inventory = has_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor') ? rows_('Inventory') : [];
-  out.moves = has_(u, 'restocker', 'teamleader', 'supervisor') ? rows_('StockMoves') : [];
+  out.inventory = has_(u, 'restocker', 'worker', 'teamleader', 'admin') ? rows_('Inventory') : [];
+  out.moves = has_(u, 'restocker', 'teamleader', 'admin') ? rows_('StockMoves') : [];
   out.sales = has_(u, 'admin') ? rows_('Sales') : [];
-  out.feedback = has_(u, 'admin', 'supervisor', 'teamleader') ? rows_('Feedback').map(function (f) { delete f.token; return f; }) : [];
-  out.reports = has_(u, 'admin', 'supervisor', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
+  out.feedback = has_(u, 'admin', 'teamleader') ? rows_('Feedback').map(function (f) { delete f.token; return f; }) : [];
+  out.reports = has_(u, 'admin', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
   out.reports.forEach(function (r) {
     try { r.data = JSON.parse(r.data || '{}'); } catch (e) { r.data = {}; }
     r.urgent = truthy_(r.urgent);
     delete r.device;
   });
-  if (has_(u, 'teamleader', 'supervisor')) {
+  if (has_(u, 'teamleader', 'admin')) {
     out.photos = out.photos.concat(rows_('Photos').filter(function (p) { return String(p.jobId).indexOf('R-') === 0 && !out.photos.some(function (q) { return q.photoId === p.photoId; }); }));
   }
   out.settings = {};
@@ -426,7 +430,7 @@ function saveItem_(u, d) {
 }
 
 function moveStock_(u, d) {
-  need_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor');
+  need_(u, 'restocker', 'worker', 'teamleader', 'admin');
   const change = Number(d.change);
   if (!change) throw new Error('Enter how many were added or used.');
   if (change > 0 && !has_(u, 'restocker')) throw new Error('Only restockers can add stock.');
@@ -445,7 +449,7 @@ function moveStock_(u, d) {
 
 // Anyone who works with stock can flag an item as running low (or clear the flag). Logged in StockMoves.
 function flagStock_(u, d) {
-  need_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor');
+  need_(u, 'restocker', 'worker', 'teamleader', 'admin');
   return withLock_(function () {
     const item = find_('Inventory', 'itemId', d.itemId);
     if (!item) throw new Error('Item not found.');
@@ -489,7 +493,7 @@ const FEEDBACK_PAGE = 'https://lemonaidexxx.github.io/mrbcleaningservices/feedba
 
 // Emails the client a one-time link to a short form with 1–5 stars. d = { site, email, clientName, reportId }
 function requestFeedback_(u, d) {
-  need_(u, 'supervisor', 'teamleader', 'admin');
+  need_(u, 'admin', 'teamleader');
   const email = String(d.email || '').trim().toLowerCase();
   if (!d.site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter the site and a valid client email.');
   const rec = newFeedback_(u, d.site, email, d.clientName, d.reportId);

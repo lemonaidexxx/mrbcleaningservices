@@ -7,19 +7,18 @@
 |---|---|---|
 | Super Admin | Any form | Everything an Executive sees, plus **Team** (add staff, set roles) and **Preview as…** to see the app exactly as any person or role sees it |
 | Executive | Any form | Like a manager: everything (overview, site checks, review queue, urgent issues, jobs, who is working, sales, low stock, work distribution). Reviews any report, including their own, and sends client reports |
-| Admin | — | Weekly schedule (calendar), creates and assigns jobs, clients, who is working, all site reports, photos and sign-offs, sales and payments, completed jobs not yet invoiced |
-| Site Supervisor | Cleaning Supervisor Shift Report and Handover, Daily Shift Report & Handover (client), plus any Team Leader form | Site checks with a review queue, attendance, stock per site. Reviews Team Leader checks and client reports (not their own) and marks client reports as sent |
+| Admin | Cleaning Supervisor Shift Report and Handover, Daily Shift Report & Handover (client), plus any Team Leader form | Weekly schedule (calendar), jobs, clients, who is working, sales and payments. Site checks with a review queue, attendance, stock per site. Reviews Team Leader checks and client reports (not their own), sends client reports and assigns each site's handover |
 | Team Leader | Daily Site Inspection (opening check / closing inspection), Stock Count & Replenishment, Cleaning Service Report | Site checks and stock per site |
-| Cleaner | Cleaning Service Report | Their jobs, clock in/out with GPS, geotagged photos, customer sign-off, supplies used |
+| Worker | Cleaning Service Report | Their jobs, geotagged photos, supplies used |
 | Restocker | Stock Count & Replenishment | Stock levels, shopping list, restocks, usage history |
 
-**Report flow** (from the Mr. B templates): Team Leader → closing inspection and stock count · Site Supervisor → supervisor shift report and handover, then the client Daily Shift Report (one click fills it in from that day's inspection, shift report and stock) · Manager → **Reviewed by** (follow-up closed, close-out reference) → **Date sent** to the client. Reviews and sends are written into the Sheet and appended to the report's Google Doc.
+**Report flow** (from the Mr. B templates): Team Leader → closing inspection and stock count · Admin → supervisor shift report and handover, then the client Daily Shift Report (one click fills it in from that day's inspection, shift report and stock) · Manager → **Reviewed by** (follow-up closed, close-out reference) → **Date sent** to the client. Reviews and sends are written into the Sheet and appended to the report's Google Doc.
 
-**Old role names.** Staff rows that still say owner, scheduler or sales are changed automatically to Super Admin and Admin the first time the new backend runs.
+**Old role names.** Staff rows that still say owner, scheduler, sales or supervisor become Super Admin or Admin, and cleaner becomes worker, the first time the new backend runs.
 
-**Several roles.** A person can have more than one role (for example Team Leader + Cleaner). They see every page and form those roles allow, and their Overview combines the parts each role needs. The owner can preview any person (all their roles together) or any single role.
+**Several roles.** A person can have more than one role (for example Team Leader + Worker). They see every page and form those roles allow, and their Overview combines the parts each role needs. The owner can preview any person (all their roles together) or any single role.
 
-**Profile photos.** Click your name at the top right to add or change your photo. It is stored as a small square JPEG in the Staff sheet's Photo column.
+**Profile photos.** By default everyone shows their Google account photo (saved in the Staff sheet's GooglePhoto column when they sign in). Click your name at the top right to upload a different photo; it is stored as a small square JPEG in the Photo column. "Use Google photo" switches back.
 
 Everything is stored in the Super Admin's Google account (the one that runs the backend):
 
