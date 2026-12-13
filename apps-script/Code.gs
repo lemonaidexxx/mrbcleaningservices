@@ -703,12 +703,13 @@ function applyStockCount_(u, site, counts, reportId) {
   counts.forEach(function (c) {
     if (c.qty === '' || c.qty === null || c.qty === undefined || !isFinite(Number(c.qty))) return;
     const qty = Number(c.qty);
-    const it = inv.filter(function (i) { return i.site === site && String(i.item).toLowerCase() === String(c.item).toLowerCase(); })[0];
+    const names = [c.item, c.was].filter(Boolean).map(function (n) { return String(n).toLowerCase(); });
+    const it = inv.filter(function (i) { return i.site === site && names.indexOf(String(i.item).toLowerCase()) >= 0; })[0];
     let itemId, prev = 0;
     if (it) {
       itemId = it.itemId;
       prev = num_(it.qty);
-      update_('Inventory', 'itemId', itemId, { qty: qty, updated: new Date() });
+      update_('Inventory', 'itemId', itemId, { qty: qty, item: c.item, unit: c.unit || it.unit, updated: new Date() }); // also renames an item to its new name
     } else {
       itemId = uid_('I');
       append_('Inventory', { itemId: itemId, site: site, item: c.item, category: c.category || '', unit: c.unit || 'unit',

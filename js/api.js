@@ -62,7 +62,7 @@
 
   /* ------------------------------------------------------------ demo store */
   const Demo = (function () {
-    const KEY = 'mrb_demo_v5';
+    const KEY = 'mrb_demo_v6';
     const FORM_ROLES = { inspection: ['teamleader', 'supervisor'], stock: ['teamleader', 'restocker', 'supervisor'], shift: ['supervisor'], client: ['supervisor'], service: ['supervisor', 'teamleader', 'cleaner'] };
     const CLIENT_FACING = ['client', 'service'];
     const STATUSES = ['Scheduled', 'In progress', 'Completed', 'Cancelled'];
@@ -118,9 +118,9 @@
       const inventory = (window.Forms ? window.Forms.STOCK_ITEMS : []).map((s, i) => ({
         itemId: 'I-P' + i, site: 'Preston', item: s.item, category: s.category, unit: s.unit, qty: qtys[i] ?? 2, minQty: 2, location: 'Preston', supplier: '',
       })).concat([
-        { itemId: 'I-L1', site: 'Lidcombe', item: 'Dettol wipes', category: 'Cleaning', unit: 'pack', qty: 8, minQty: 3, location: 'Lidcombe', supplier: '' },
-        { itemId: 'I-L2', site: 'Lidcombe', item: 'Coffee beans', category: 'Kitchen', unit: 'bag', qty: 1, minQty: 2, location: 'Lidcombe', supplier: '' },
-        { itemId: 'I-L3', site: 'Lidcombe', item: 'Toilet brush', category: 'Equipment', unit: 'each', qty: 4, minQty: 2, location: 'Lidcombe', supplier: '' },
+        { itemId: 'I-L1', site: 'Lidcombe', item: 'Dettol antibacterial wipes – Tropical Burst', category: 'Cleaning', unit: 'pack', qty: 8, minQty: 3, location: 'Lidcombe', supplier: '' },
+        { itemId: 'I-L2', site: 'Lidcombe', item: 'Nescafé Blend 43 coffee 1kg', category: 'Kitchen', unit: 'tin', qty: 1, minQty: 2, location: 'Lidcombe', supplier: '' },
+        { itemId: 'I-L3', site: 'Lidcombe', item: 'Toilet brush and holder', category: 'Equipment', unit: 'each', qty: 4, minQty: 2, location: 'Lidcombe', supplier: '' },
       ]);
       const reports = [
         { reportId: 'R-DEMO1', type: 'inspection', title: 'Closing Inspection', site: 'Preston', date: day(-1), email: 'raj@demo.mrb', name: 'Raj Patel',
@@ -201,9 +201,10 @@
         if (d.type === 'stock') {
           (d.counts || []).forEach((c) => {
             if (c.qty === '' || c.qty == null) return;
-            let it = db.inventory.find((i) => i.site === d.site && i.item.toLowerCase() === c.item.toLowerCase());
+            const names = [c.item, c.was].filter(Boolean).map((n) => n.toLowerCase());
+            let it = db.inventory.find((i) => i.site === d.site && names.includes(i.item.toLowerCase()));
             const prev = it ? Number(it.qty) : 0;
-            if (it) it.qty = c.qty;
+            if (it) { it.qty = c.qty; it.item = c.item; it.unit = c.unit || it.unit; }
             else { it = { itemId: uid('I'), site: d.site, item: c.item, category: c.category, unit: c.unit, qty: c.qty, minQty: 2, location: d.site, supplier: '' }; db.inventory.push(it); }
             if (c.qty !== prev) db.moves.push({ moveId: uid('M'), itemId: it.itemId, site: d.site, item: c.item, change: c.qty - prev, reason: 'Stock count ' + d.reportId, jobId: '', email: user.email, name: user.name, timestamp: iso(new Date()) });
           });

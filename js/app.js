@@ -496,7 +496,7 @@
         <h1 class="page-title">Site checks</h1>
         <div class="form-launch">${forms.map(([id, d]) => id === 'inspection'
           ? `<button class="launch" data-act="open-form" data-form="inspection" data-preset="Pre-start"><strong>${esc(d.title)} · Start of Shift</strong></button><button class="launch" data-act="open-form" data-form="inspection" data-preset="Closing Inspection"><strong>${esc(d.title)} · End of Shift</strong></button>`
-          : `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong></button>`).join('')}</div>
+          : `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong>${Forms.draftSavedAt(id, me()) ? '<small class="draft-tag">Draft saved · tap to continue</small>' : ''}</button>`).join('')}</div>
         ${reviewCard()}
         ${feedbackCard()}
         ${handoverCard()}
@@ -761,8 +761,18 @@
       <p>${esc(r.summary)}</p>
       ${r.pdfUrl || r.docUrl ? `<p class="row">${r.pdfUrl ? `<a class="btn" href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">Open PDF</a>` : ''}${r.docUrl ? `<a class="btn ghost" href="${esc(r.docUrl)}" target="_blank" rel="noopener">Open Google Doc</a>` : ''}</p>` : ''}
       ${review}
+      ${reportGallery(r)}
       ${body || '<p class="muted">Sample report (no details in demo data).</p>'}
       ${r.address ? `<p class="small muted">Submitted at ${esc(r.address)} (${esc(r.lat)}, ${esc(r.lng)})</p>` : ''}`, { wide: true });
+  }
+  // Thumbnails of every photo taken for a report (tap to open it full size).
+  function reportGallery(r) {
+    const list = (S.data.photos || []).filter((p) => p.jobId === r.reportId);
+    if (!list.length) return '';
+    const src = (p) => p.preview || (p.fileId ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(p.fileId)}&sz=w400` : '');
+    const href = (p) => p.fileId ? `https://drive.google.com/file/d/${encodeURIComponent(p.fileId)}/view` : (p.preview || '#');
+    const label = (p) => ({ before: 'Before', after: 'After', selfie: 'Sign-off selfie', extra: 'Additional', issue: 'Issue', closing: 'Closing', stock: 'Stock' }[p.kind] || p.kind || 'Photo');
+    return `<h3 class="rsec">All photos (${list.length})</h3><div class="gallery">${list.map((p) => `<a class="gal-item" href="${esc(href(p))}" target="_blank" rel="noopener"><img src="${esc(src(p))}" alt="${esc(label(p))}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'gal-missing',textContent:'Open photo'}))"><span>${esc(label(p))} · ${esc(niceTime(p.timestamp))}</span></a>`).join('')}</div>`;
   }
   function reviewForm(id) {
     const r = S.data.reports.find((x) => x.reportId === id);
@@ -1144,6 +1154,8 @@
   });
 
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  // Show "Draft saved" on the form buttons once a closed form's draft is stored.
+  window.addEventListener('mrb-draft', () => { if (!document.querySelector('.modal-wrap')) render(); });
 
   /* ------------------------------------------------------------- start */
   if (API.DEMO) showLogin();

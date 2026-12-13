@@ -9,22 +9,22 @@
 
   const STOCK_ITEMS = [
     { item: 'Cafetto MFC Blue milk frother cleaner', img: 'assets/stock/cafetto.jpg', category: 'Kitchen', unit: 'bottle' },
-    { item: 'Dettol wipes', img: 'assets/stock/dettol-wipes.jpg', category: 'Cleaning', unit: 'pack' },
-    { item: 'Dettol antibacterial disinfectant', img: 'assets/stock/dettol-disinfectant.jpg', category: 'Cleaning', unit: 'bottle' },
-    { item: 'Palmolive antibacterial lemon', img: 'assets/stock/palmolive-lemon.jpg', category: 'Cleaning', unit: 'bottle' },
+    { item: 'Dettol antibacterial wipes – Tropical Burst', was: 'Dettol wipes', img: 'assets/stock/dettol-wipes.jpg', category: 'Cleaning', unit: 'pack' },
+    { item: 'Dettol antibacterial disinfectant – Lavender', was: 'Dettol antibacterial disinfectant', img: 'assets/stock/dettol-disinfectant.jpg', category: 'Cleaning', unit: 'bottle' },
+    { item: 'Palmolive antibacterial dishwashing liquid – Lemon', was: 'Palmolive antibacterial lemon', img: 'assets/stock/palmolive-lemon.jpg', category: 'Cleaning', unit: 'bottle' },
     { item: 'Dettol antiseptic solution', img: 'assets/stock/dettol-antiseptic.jpg', category: 'Cleaning', unit: 'bottle' },
-    { item: 'Palmolive antibacterial white tea', img: 'assets/stock/palmolive-white-tea.jpg', category: 'Cleaning', unit: 'bottle' },
-    { item: 'Lavender air freshener', img: 'assets/stock/lavender-air-freshener.jpg', category: 'Cleaning', unit: 'can' },
+    { item: 'Palmolive antibacterial hand wash – White Tea', was: 'Palmolive antibacterial white tea', img: 'assets/stock/palmolive-white-tea.jpg', category: 'Cleaning', unit: 'bottle' },
+    { item: 'Air Wick Lavender air freshener', was: 'Lavender air freshener', img: 'assets/stock/lavender-air-freshener.jpg', category: 'Cleaning', unit: 'can' },
     { item: 'Dettol Refresh instant hand sanitiser', img: 'assets/stock/dettol-sanitiser.jpg', category: 'Hygiene', unit: 'bottle' },
-    { item: 'Mop Heads (Blue)', img: 'assets/stock/mop-blue.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
-    { item: 'Mop Heads (Red)', img: 'assets/stock/mop-red.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
-    { item: 'Mop Heads (Yellow)', img: 'assets/stock/mop-yellow.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
-    { item: 'Toilet brush', img: 'assets/stock/toilet-brush.jpg', category: 'Equipment', unit: 'each' },
-    { item: 'Toilet bin bucket', img: 'assets/stock/toilet-bin.jpg', category: 'Equipment', unit: 'each' },
-    { item: 'Naked syrups chocolate powder', img: 'assets/stock/naked-chocolate.jpg', category: 'Kitchen', unit: 'tub' },
-    { item: 'Pure green tea', img: 'assets/stock/green-tea.jpg', category: 'Kitchen', unit: 'box' },
-    { item: 'Coffee beans', img: 'assets/stock/coffee-beans.jpg', category: 'Kitchen', unit: 'bag' },
-    { item: 'Sugar', img: 'assets/stock/sugar.jpg', category: 'Kitchen', unit: 'pack' },
+    { item: 'Sabco mop head (Blue)', was: 'Mop Heads (Blue)', img: 'assets/stock/mop-blue.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
+    { item: 'Sabco mop head (Red)', was: 'Mop Heads (Red)', img: 'assets/stock/mop-red.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
+    { item: 'Sabco mop head (Yellow)', was: 'Mop Heads (Yellow)', img: 'assets/stock/mop-yellow.jpg', category: 'Equipment', unit: 'each', optional: 'Christian only. Team Leaders may leave this blank.' },
+    { item: 'Toilet brush and holder', was: 'Toilet brush', img: 'assets/stock/toilet-brush.jpg', category: 'Equipment', unit: 'each' },
+    { item: 'Toilet bin (push lid)', was: 'Toilet bin bucket', img: 'assets/stock/toilet-bin.jpg', category: 'Equipment', unit: 'each' },
+    { item: 'Naked Syrups chocolate powder 1kg', was: 'Naked syrups chocolate powder', img: 'assets/stock/naked-chocolate.jpg', category: 'Kitchen', unit: 'bag' },
+    { item: 'Twinings Pure Green Tea', was: 'Pure green tea', img: 'assets/stock/green-tea.jpg', category: 'Kitchen', unit: 'box' },
+    { item: 'Nescafé Blend 43 coffee 1kg', was: 'Coffee beans', img: 'assets/stock/coffee.jpg', category: 'Kitchen', unit: 'tin' },
+    { item: 'Bundaberg raw sugar 1kg', was: 'Sugar', img: 'assets/stock/sugar.jpg', category: 'Kitchen', unit: 'pack' },
     { item: 'Spoons', img: 'assets/stock/spoons.jpg', category: 'Kitchen', unit: 'pack' },
   ];
 
@@ -59,6 +59,9 @@
   const AFTER_PHRASES = ['Cleaned and dried', 'Stain removed', 'Bin emptied and relined', 'Spill cleaned – area safe', 'Reported for repair', 'Restocked', 'Odour treated', 'Area ready for use'];
   const PHOTO_DESC = ['Completed work', 'Damage found', 'Hazard', 'Spill cleaned', 'Supplies restocked', 'Equipment fault', 'Client request done', 'Area secured at end of shift'];
   const PHOTO_REL = ['Incident or hazard', 'Client request', 'Cleaning task', 'Handover item', 'Maintenance request', 'None'];
+
+  // An inventory row matches a stock item by its current or its old name.
+  const sameItem = (name, it) => [it.item, it.was].filter(Boolean).some((n) => n.toLowerCase() === String(name || '').toLowerCase());
 
   const isNone = (s) => !String(s || '').trim() || /^none\.?$/i.test(String(s).trim());
   const rowsFilled = (rows) => (rows || []).filter((r) => Object.values(r).some((v) => String(v || '').trim()));
@@ -237,6 +240,7 @@
           { id: 'signature', type: 'signature', label: 'Signature', required: true },
         ] },
       ],
+      drafts: true,
       makeDoc: () => true,
       summary: (v) => `${v.overall} · ${v.work} · ${v.siteStatus}. ${v.keySummary}`,
       issues: (v) => rowsFilled(v.incidents).length + rowsFilled(v.attendanceExceptions).length + (v.safety || []).filter((x) => x.value === 'Issue').length +
@@ -420,12 +424,14 @@
     const st = { def, type, ctx, reportId: 'R-' + new Date().toLocaleDateString('en-CA').replace(/-/g, '').slice(2) + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(), photos: {}, pairs: {}, pads: {} };
     const dl = (id, list) => `<datalist id="${id}">${list.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>`;
     const body = `<form class="form report-form" novalidate>
+      ${def.drafts ? '<div class="draft-bar" data-draft-bar><span data-draft-msg>Your progress is saved on this device as you go. You can close this and continue later.</span><button type="button" class="link-btn hide" data-draft-reset>Start over</button></div>' : ''}
       <div hidden>${dl('dl_areas', AREAS)}${dl('dl_photo_desc', PHOTO_DESC)}${dl('dl_photo_rel', PHOTO_REL)}${dl('dl_safety_notes', SAFETY_NOTES)}${dl('dl_staff', ctx.staffNames())}</div>
       ${def.autofill ? '<div class="autofill-bar"><button type="button" class="btn" data-autofill="1">Fill in from today\'s site checks</button></div>' : ''}
       ${def.sections.map((s, i) => `<section class="fsec" data-sec="${i}" ${s.showIf ? `data-show-field="${s.showIf.field}" data-show-is="${esc(s.showIf.is)}"` : ''}>
         <h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>
         ${s.fields.map((f) => fieldHtml(f, st)).join('')}</section>`).join('')}
-      <div class="form-actions sticky"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ok">Submit ${esc(def.title)}</button></div></form>`;
+      <section class="fsec gallery-sec hide"><h3>All photos in this report <small class="muted" data-gal-count></small></h3><div class="gallery" data-gallery></div></section>
+      <div class="form-actions sticky"><button type="button" class="btn ghost" data-act="close">${def.drafts ? 'Close' : 'Cancel'}</button><button class="btn ok">Submit ${esc(def.title)}</button></div></form>`;
     const m = ctx.modal(ctx.title || def.title, body, { wide: true, noFocus: true, full: true });
     const form = m.querySelector('form');
     st.form = form;
@@ -442,6 +448,7 @@
     });
     form.addEventListener('click', (e) => onClick(st, e));
     form.addEventListener('submit', (e) => { e.preventDefault(); submit(st); });
+    if (def.drafts) setupDraft(st);
     Object.entries(ctx.preset || {}).forEach(([id, val]) => { setValue(st, findField(def, id), val); const q = form.querySelector(`[data-field="${id}"]`); if (q) q.classList.add('hide'); });
     updateVisibility(st);
     form.querySelectorAll('[data-row]').forEach(computeRow);
@@ -467,9 +474,13 @@
 
   const ISSUE_PHRASES = ['Area in use – could not access', 'No supplies – restock requested', 'Equipment fault – reported', 'Damage found – reported to supervisor', 'Will finish next shift', 'Reported to management'];
   const isIssue = (v) => /Not completed|Issue/.test(v || '');
+  // A text box with a ▾ button that shows ready-made phrases to tap. mode: 'append' adds, 'replace' swaps.
+  const pickBox = (inputHtml, list, mode, extra) => `<div class="pick" data-mode="${mode || 'replace'}"><span class="tnow">${inputHtml}${extra || ''}<button type="button" class="btn xs ghost" data-pick aria-label="Show suggestions">▾</button></span>
+    <div class="qp-row pick-list hide">${list.map((p) => `<button type="button" class="qp" data-pickv>${esc(p)}</button>`).join('')}</div></div>`;
+
   function issueBox(key, photoOnly) {
     const id = key.replace(/^f_/, '') + '_note';
-    if (photoOnly) return `<div class="issue-box hide" data-issue="${key}"><div class="thumbs" data-thumbs="${key}"></div><button type="button" class="btn sm ghost" data-snap="${key}" data-kind="issue">Take photo of the issue</button></div>`;
+    if (photoOnly) return `<div class="issue-box hide" data-issue="${key}"><div class="thumbs" data-thumbs="${key}"></div><button type="button" class="btn sm ghost" data-snap="${key}" data-kind="issue">Take photo</button></div>`;
     return `<div class="issue-box hide" data-issue="${key}">
       <textarea name="${key}_note" rows="2" placeholder="Area, reason, action taken, person responsible"></textarea>
       <div class="qp-row">${ISSUE_PHRASES.map((p) => `<button type="button" class="qp" data-qp="${id}">${esc(p)}</button>`).join('')}</div>
@@ -513,7 +524,7 @@
         return `<div class="checklist" data-field="${f.id}">${f.items.map((it, i) => {
           const opts = (f.naItems && f.naItems.includes(it)) ? DONE3 : f.options;
           return `<div class="cl-row${f.notes ? ' cl-notes' : ''}" data-i="${i}"><div class="cl-item">${esc(it)}${f.required ? ' <span class="req">*</span>' : ''}</div><select class="cl-pick" name="${name}_${i}" aria-label="${esc(it)}"><option value="">Select…</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
-            ${f.notes ? `<input class="cl-note" name="${name}_${i}_note" list="dl_safety_notes" placeholder="Notes or action" aria-label="Notes or action for ${esc(it)}">` : ''}
+            ${f.notes ? pickBox(`<input class="cl-note" name="${name}_${i}_note" placeholder="Notes or action" aria-label="Notes or action for ${esc(it)}">`, SAFETY_NOTES, 'append') : ''}
             ${issueBox(`${name}_${i}`, !!f.notes)}</div>`;
         }).join('')}
           <button type="button" class="link-btn" data-fill="${f.id}" data-val="${esc(f.options[0])}">Mark all as “${esc(f.options[0])}”</button></div>`;
@@ -562,7 +573,7 @@
     if (c.type === 'time') return `<span class="tnow"><input ${col} type="time" value="${esc(v)}"><button type="button" class="btn xs ghost" data-now>Now</button></span>`;
     if (c.type === 'initial') return `<span class="tnow"><input ${col} readonly class="ro" value="${esc(v)}" placeholder="Not signed off"><button type="button" class="btn xs ${v ? 'ghost' : ''}" data-initial>${v ? 'Undo' : 'Sign off'}</button></span>`;
     if (c.type === 'textarea') return `<textarea ${col} rows="2">${esc(v)}</textarea>`;
-    if (c.list) return `<input ${col} list="dl_areas" value="${esc(v)}">`;
+    if (c.list) return pickBox(`<input ${col} value="${esc(v)}">`, c.list, 'replace');
     return `<input ${col} type="${c.type || 'text'}" value="${esc(v)}" ${c.type === 'number' ? 'min="0" inputmode="numeric"' : ''} ${c.readonly ? 'readonly class="ro"' : ''}>`;
   }
   function rowHtml(f, r, st) {
@@ -609,7 +620,7 @@
       if (el.name === 'f_site') {
         const inv = st.ctx.inventory().filter((i) => i.site === el.value);
         DEFS.stock.sections[1].fields[0].items.forEach((it, i) => {
-          const hit = inv.find((x) => x.item.toLowerCase() === it.item.toLowerCase());
+          const hit = inv.find((x) => sameItem(x.item, it));
           const s = st.form.querySelector(`[data-last="${i}"]`);
           if (s) s.textContent = hit ? `Last count: ${hit.qty}${Number(hit.qty) <= Number(hit.minQty) ? ' (low)' : ''}` : '';
         });
@@ -620,7 +631,7 @@
         const zeros = DEFS.stock.sections[1].fields[0].items.filter((it, i) => {
           const v = st.form.querySelector(`[name=f_counts_${i}]`).value;
           if (v === '') return false;
-          const hit = low.find((x) => x.site === site && x.item.toLowerCase() === it.item.toLowerCase());
+          const hit = low.find((x) => x.site === site && sameItem(x.item, it));
           return Number(v) === 0 || (hit && Number(v) <= Number(hit.minQty));
         }).map((it) => it.item);
         const ta = st.form.querySelector('[name=f_lowItems]');
@@ -645,6 +656,17 @@
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.zoom) { e.preventDefault(); zoomImg(t.dataset.zoom, t.dataset.cap); return; }
+    if (t.hasAttribute('data-pick')) { e.preventDefault(); t.closest('.pick').querySelector('.pick-list').classList.toggle('hide'); return; }
+    if (t.hasAttribute('data-pickv')) {
+      e.preventDefault();
+      const box = t.closest('.pick'), inp = box.querySelector('input, textarea');
+      const add = t.textContent.trim(), cur = inp.value.trim();
+      inp.value = box.dataset.mode === 'append' && cur && !/^none/i.test(cur) && !/^No action needed$/.test(add) ? (cur.split(/;\s*/).includes(add) ? cur : cur + '; ' + add) : add;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      box.querySelector('.pick-list').classList.add('hide');
+      return;
+    }
+    if (t.dataset.gal) { e.preventDefault(); zoomImg(t.dataset.gal, t.dataset.cap); return; }
     if (t.hasAttribute('data-now')) {
       const inp = t.previousElementSibling; inp.value = nowHM(); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
       return;
@@ -661,7 +683,7 @@
       return;
     }
     if (t.dataset.here) {
-      const inp = t.previousElementSibling;
+      const inp = t.closest('.tnow').querySelector('input');
       st.ctx.run('Finding your location…', async () => { const p = await position(); inp.value = p.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`; });
       return;
     }
@@ -744,22 +766,38 @@
   }
   function renderPairs(st, f, kept) {
     if (!kept) keepPairText(st, f);
+    setTimeout(() => renderGallery(st));
     const box = st.form.querySelector(`[data-pairs="${f.id}"]`);
     const chips = (list, sel) => `<div class="qp-row">${list.map((p) => `<button type="button" class="qp" data-qpt="${sel}">${esc(p)}</button>`).join('')}</div>`;
     const many = st.pairs[f.id].length > 1;
     box.innerHTML = st.pairs[f.id].map((p, i) => `<div class="pair">
       <div class="pair-head"><strong>Before and after ${i + 1}</strong>${many ? `<button type="button" class="link-btn" data-delpair="${f.id}|${i}">Remove</button>` : ''}</div>
-      <label>Location<span class="tnow"><input data-loc list="dl_areas" value="${esc(p.loc || p.autoLoc || '')}" placeholder="Area or address"><button type="button" class="btn xs ghost" data-here="1">📍 Current location</button></span></label>
+      <label>Location${pickBox(`<input data-loc value="${esc(p.loc || p.autoLoc || '')}" placeholder="Area or address">`, AREAS, 'replace', '<button type="button" class="btn xs ghost" data-here="1">📍 Here</button>')}</label>
       <div class="pair-sides">
         ${[['before', f.left, 'data-l', p.l, BEFORE_PHRASES], ['after', f.right, 'data-r', p.r, AFTER_PHRASES]].map(([side, label, attr, val, list]) => `<div class="pair-side">
           <div class="flabel">${side === 'before' ? 'BEFORE' : 'AFTER'}</div>
           ${p[side] ? `<img src="${p[side].preview}" alt="${side} photo ${i + 1}">` : ''}
-          <button type="button" class="btn sm ${p[side] ? 'ghost' : ''}" data-pairsnap="${f.id}|${i}|${side}">${p[side] ? 'Retake ' + side + ' photo' : 'Take ' + side + ' photo'}</button>
+          <button type="button" class="btn sm ${p[side] ? 'ghost' : ''}" data-pairsnap="${f.id}|${i}|${side}">${p[side] ? 'Retake' : 'Take photo'}</button>
           <label>${esc(label)}<textarea ${attr} rows="2">${esc(val || '')}</textarea></label>
           ${chips(list, '[' + attr + ']')}</div>`).join('')}
       </div></div>`).join('');
   }
+  function allPhotos(st) {
+    const out = [];
+    const label = (k) => { const f = findField(st.def, k) || findField(st.def, k.replace(/^f_/, '').replace(/_\d+$/, '')); return f ? (f.label || f.id) : 'Issue'; };
+    Object.entries(st.photos).forEach(([k, list]) => (list || []).forEach((p, i) => out.push({ p, cap: /^f_/.test(k) ? 'Issue photo' : `${label(k)}${list.length > 1 ? ' ' + (i + 1) : ''}` })));
+    Object.entries(st.pairs).forEach(([k, list]) => list.forEach((pr, i) => ['before', 'after'].forEach((s) => { if (pr[s]) out.push({ p: pr[s], cap: `${s === 'before' ? 'Before' : 'After'} ${i + 1}` }); })));
+    return out.filter((x) => x.p && x.p.preview);
+  }
+  function renderGallery(st) {
+    const all = allPhotos(st), box = st.form.querySelector('[data-gallery]');
+    if (!box) return;
+    box.closest('.gallery-sec').classList.toggle('hide', !all.length);
+    st.form.querySelector('[data-gal-count]').textContent = all.length ? `(${all.length})` : '';
+    box.innerHTML = all.map((x) => `<button type="button" class="gal-item" data-gal="${x.p.preview}" data-cap="${esc(x.cap)}"><img src="${x.p.preview}" alt="${esc(x.cap)}"><span>${esc(x.cap)}</span></button>`).join('');
+  }
   function renderThumbs(st, fid) {
+    setTimeout(() => renderGallery(st));
     const pf = findField(st.def, fid);
     if (pf && pf.type === 'photolog') return renderPlog(st, pf);
     st.form.querySelector(`[data-thumbs="${fid}"]`).innerHTML = st.photos[fid].map((p, i) => `<figure class="thumb"><img src="${p.preview}" alt="Photo ${i + 1}">
@@ -775,9 +813,9 @@
           <button type="button" class="icon-btn" data-delphoto="${f.id}|${i}" aria-label="Remove photo">✕</button><figcaption>Photo ${i + 1}</figcaption></figure>
         <div class="plog-fields">
           <label class="tcell"><span>Time</span><span class="tnow"><input type="time" data-pm="time" ${at} value="${esc(m.time)}"><button type="button" class="btn xs ghost" data-now>Now</button></span></label>
-          <label class="tcell"><span>Location</span><input data-pm="location" ${at} list="dl_areas" value="${esc(m.location)}"></label>
-          <label class="tcell wide"><span>Description</span><input data-pm="description" ${at} list="dl_photo_desc" value="${esc(m.description)}" placeholder="Pick or type a description"></label>
-          <label class="tcell wide"><span>Related incident or task</span><input data-pm="related" ${at} list="dl_photo_rel" value="${esc(m.related)}"></label>
+          <label class="tcell"><span>Location</span>${pickBox(`<input data-pm="location" ${at} value="${esc(m.location)}">`, AREAS, 'replace')}</label>
+          <label class="tcell wide"><span>Description</span>${pickBox(`<input data-pm="description" ${at} value="${esc(m.description)}" placeholder="Tap ▾ or type">`, PHOTO_DESC, 'append')}</label>
+          <label class="tcell wide"><span>Related incident or task</span>${pickBox(`<input data-pm="related" ${at} value="${esc(m.related)}">`, PHOTO_REL, 'replace')}</label>
         </div></div>`;
     }).join('');
   }
@@ -808,6 +846,7 @@
       rec.preview = shot.dataUrl;
       st.ctx.addPhoto(rec);
       done(rec);
+      if (st.saveDraft) st.saveDraft();
     });
   }
 
@@ -862,7 +901,7 @@
             if (f.required && val.some((x) => !x.value)) errors.push({ f, msg: `${s.title}: answer every item (${val.filter((x) => !x.value).length} left).` });
             break;
           case 'counts':
-            val = f.items.map((it, i) => { const raw = F.querySelector(`[name="${n}_${i}"]`).value; return { item: it.item, category: it.category, unit: it.unit, qty: raw === '' ? '' : Math.max(0, Math.round(Number(raw))) }; });
+            val = f.items.map((it, i) => { const raw = F.querySelector(`[name="${n}_${i}"]`).value; return { item: it.item, was: it.was || '', category: it.category, unit: it.unit, qty: raw === '' ? '' : Math.max(0, Math.round(Number(raw))) }; });
             if (val.some((c, i) => c.qty === '' && !f.items[i].optional)) errors.push({ f, msg: `Enter a quantity for every item (use 0 if out of stock).` });
             break;
           case 'table':
@@ -950,10 +989,104 @@
         lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: pos.address, device: dev,
       };
       const rec = await API.call('submitReport', payload);
+      st.done = true;
+      if (def.drafts) clearDraft(st.type, st.ctx.me);
       st.ctx.closeModal();
       st.ctx.onSubmitted(rec, payload);
     });
   }
 
-  window.Forms = { DEFS, STOCK_ITEMS, open };
+  /* ---------------------------------------------------------------- drafts */
+  // Long forms are saved on this device (IndexedDB, photos included) as they are filled in.
+  const DraftDB = (() => {
+    let dbp = null;
+    const db = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('mrb_drafts', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('d');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('d', mode); const q = fn(t.objectStore('d')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+    return { get: (k) => tx('readonly', (s) => s.get(k)), put: (k, v) => tx('readwrite', (s) => s.put(v, k)), del: (k) => tx('readwrite', (s) => s.delete(k)) };
+  })();
+  const draftKey = (type, me) => `${type}|${me.email}`;
+  const draftIndex = () => { try { return JSON.parse(localStorage.getItem('mrb_draft_index') || '{}'); } catch (e) { return {}; } };
+  function setDraftIndex(k, when) { const i = draftIndex(); if (when) i[k] = when; else delete i[k]; localStorage.setItem('mrb_draft_index', JSON.stringify(i)); }
+  // When the signed-in person last saved a draft of this form, or null.
+  const draftSavedAt = (type, me) => draftIndex()[draftKey(type, me)] || null;
+  function clearDraft(type, me) { const k = draftKey(type, me); setDraftIndex(k, null); DraftDB.del(k).catch(() => {}); }
+
+  function snapshot(st) {
+    const F = st.form, vals = {}, tables = {};
+    F.querySelectorAll('[name^="f_"]').forEach((el) => {
+      if (el.closest('[data-row]')) return;
+      if (el.type === 'checkbox') { vals[el.name] = vals[el.name] || []; if (el.checked) vals[el.name].push(el.value); } else vals[el.name] = el.value;
+    });
+    st.def.sections.forEach((s) => s.fields.forEach((f) => {
+      if (f.type === 'table') tables[f.id] = [...F.querySelectorAll(`[data-field="${f.id}"] [data-row]`)].map((tr) => { const o = {}; f.columns.forEach((c) => { const el = tr.querySelector(`[data-col="${c.id}"]`); o[c.id] = el ? (el.value !== undefined ? el.value : el.textContent) : ''; }); return o; });
+      if (f.type === 'pairs') keepPairText(st, f);
+    }));
+    return { reportId: st.reportId, savedAt: new Date().toISOString(), vals, tables, photos: st.photos, pairs: st.pairs };
+  }
+  function restoreDraft(st, d) {
+    const F = st.form;
+    st.reportId = d.reportId || st.reportId;
+    Object.assign(st.photos, d.photos || {});
+    Object.assign(st.pairs, d.pairs || {});
+    Object.entries(d.vals || {}).forEach(([n, v]) => {
+      const els = F.querySelectorAll(`[name="${n}"]`);
+      els.forEach((el) => {
+        if (Array.isArray(v)) { el.checked = v.includes(el.value); return; }
+        if (el.tagName === 'SELECT' && v && ![...el.options].some((o) => o.value === v)) el.insertAdjacentHTML('beforeend', `<option>${esc(v)}</option>`);
+        el.value = v;
+      });
+    });
+    F.querySelectorAll('select[name]').forEach((el) => { const box = F.querySelector(`[data-issue="${el.name}"]`); if (box) box.classList.toggle('hide', !isIssue(el.value)); });
+    st.def.sections.forEach((s) => s.fields.forEach((f) => {
+      if (f.type === 'table' && d.tables && d.tables[f.id]) F.querySelector(`[data-field="${f.id}"] .trows`).innerHTML = d.tables[f.id].map((r) => rowHtml(f, r, st)).join('');
+      if (f.type === 'pairs') renderPairs(st, f, true);
+      if (f.type === 'selfie' && (st.photos[f.id] || []).length) { const b = F.querySelector(`[data-selfie="${f.id}"]`); if (b) b.textContent = 'Retake selfie'; }
+    }));
+    Object.keys(st.photos).forEach((k) => { if ((st.photos[k] || []).length && (F.querySelector(`[data-thumbs="${k}"]`) || F.querySelector(`[data-plog="${k}"]`))) renderThumbs(st, k); });
+    F.querySelectorAll('[data-row]').forEach(computeRow);
+    updateVisibility(st);
+  }
+  function setupDraft(st) {
+    const key = draftKey(st.type, st.ctx.me), F = st.form;
+    const msg = F.querySelector('[data-draft-msg]'), reset = F.querySelector('[data-draft-reset]');
+    const when = (iso) => new Date(iso).toLocaleString(cfg.LOCALE, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    let timer = null, ready = false;
+    st.saveDraft = () => {
+      if (!ready) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (st.done) return; // still saves the last change if the form was just closed
+        const snap = snapshot(st);
+        DraftDB.put(key, snap).then(() => {
+          setDraftIndex(key, snap.savedAt);
+          window.dispatchEvent(new Event('mrb-draft'));
+          msg.textContent = `Draft saved ${when(snap.savedAt)}. You can close this and continue later.`;
+          reset.classList.remove('hide');
+        }).catch(() => { msg.textContent = 'Could not save a draft on this device. Finish the report before closing it.'; });
+      }, 600);
+    };
+    ['input', 'change', 'click'].forEach((ev) => F.addEventListener(ev, () => st.saveDraft()));
+    reset.addEventListener('click', () => {
+      if (!window.confirm('Start over? This clears the saved draft of this report.')) return;
+      st.done = true;
+      clearDraft(st.type, st.ctx.me);
+      st.ctx.closeModal();
+      open(st.type, Object.assign({}, st.ctx, { noDraft: true }));
+    });
+    if (st.ctx.noDraft) { ready = true; return; }
+    DraftDB.get(key).then((d) => {
+      if (d && F.isConnected) {
+        restoreDraft(st, d);
+        msg.textContent = `Continuing your draft from ${when(d.savedAt)}. Your progress keeps saving as you go. Sign again before submitting.`;
+        reset.classList.remove('hide');
+      }
+      ready = true;
+    }).catch(() => { ready = true; });
+  }
+
+  window.Forms = { DEFS, STOCK_ITEMS, open, draftSavedAt };
 })();
