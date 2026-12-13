@@ -466,7 +466,7 @@
       return `
         <h1 class="page-title">Site checks</h1>
         <div class="form-launch">${forms.map(([id, d]) => id === 'inspection'
-          ? `<button class="launch" data-act="open-form" data-form="inspection" data-preset="Pre-start"><strong>${esc(d.title)}</strong><small>Opening check · start of shift</small></button><button class="launch" data-act="open-form" data-form="inspection" data-preset="Closing Inspection"><strong>${esc(d.title)}</strong><small>Closing inspection · end of shift</small></button>`
+          ? `<button class="launch" data-act="open-form" data-form="inspection" data-preset="Pre-start"><strong>${esc(d.title)} · Start of Shift</strong></button><button class="launch" data-act="open-form" data-form="inspection" data-preset="Closing Inspection"><strong>${esc(d.title)} · End of Shift</strong></button>`
           : `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong></button>`).join('')}</div>
         ${reviewCard()}
         ${feedbackCard()}
@@ -792,6 +792,7 @@
     Forms.open(type, {
       me: me(), modal, closeModal, toast, run,
       preset: preset && type === 'inspection' ? { inspectionType: preset } : null,
+      title: preset && type === 'inspection' ? Forms.DEFS.inspection.title + (preset === 'Pre-start' ? ' · Start of Shift' : ' · End of Shift') : null,
       onShiftNames: () => workingNow().map((w) => w.name),
       staffNames: () => S.data.staff.filter((s) => s.active).map((s) => s.name),
       fieldStaffNames: () => S.data.staff.filter((s) => s.active && s.roles.some((r) => ['cleaner', 'teamleader', 'supervisor', 'restocker'].includes(r))).map((s) => s.name),

@@ -71,7 +71,7 @@
           { id: 'inspectionType', type: 'radio', label: 'Inspection type', options: ['Pre-start', 'Closing Inspection'], required: true },
         ] },
         { title: 'OPENING CHECK | Start of shift', showIf: { field: 'inspectionType', is: 'Pre-start' }, fields: [
-          { id: 'staffOnShift', type: 'checks', label: 'Staff on shift (names)', optionsFrom: 'staff', required: true, default: 'onShift' },
+          { id: 'staffOnShift', type: 'checks', label: 'Staff on shift', optionsFrom: 'staff', required: true, default: 'onShift' },
           { id: 'ppe', type: 'radio', label: 'PPE and wet-floor / warning signs available', options: DONE2, required: true },
         ] },
         { title: 'CLOSING INSPECTION | End of shift', showIf: { field: 'inspectionType', is: 'Closing Inspection' }, fields: [
@@ -416,7 +416,7 @@
         <h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>
         ${s.fields.map((f) => fieldHtml(f, st)).join('')}</section>`).join('')}
       <div class="form-actions sticky"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ok">Submit ${esc(def.title)}</button></div></form>`;
-    const m = ctx.modal(def.title, body, { wide: true, noFocus: true, full: true });
+    const m = ctx.modal(ctx.title || def.title, body, { wide: true, noFocus: true, full: true });
     const form = m.querySelector('form');
     st.form = form;
     // pairs start with one empty pair
@@ -429,7 +429,7 @@
     form.addEventListener('input', (e) => { if (e.target.closest('tr[data-row]')) computeRow(e.target.closest('tr[data-row]')); });
     form.addEventListener('click', (e) => onClick(st, e));
     form.addEventListener('submit', (e) => { e.preventDefault(); submit(st); });
-    Object.entries(ctx.preset || {}).forEach(([id, val]) => setValue(st, findField(def, id), val));
+    Object.entries(ctx.preset || {}).forEach(([id, val]) => { setValue(st, findField(def, id), val); const q = form.querySelector(`[data-field="${id}"]`); if (q) q.classList.add('hide'); });
     updateVisibility(st);
     form.querySelectorAll('tr[data-row]').forEach(computeRow);
   }
@@ -451,6 +451,16 @@
     return f.options || [];
   }
 
+  const ISSUE_PHRASES = ['Area in use – could not access', 'No supplies – restock requested', 'Equipment fault – reported', 'Damage found – reported to supervisor', 'Will finish next shift', 'Reported to management'];
+  const isIssue = (v) => /Not completed|Issue/.test(v || '');
+  function issueBox(key) {
+    const id = key.replace(/^f_/, '') + '_note';
+    return `<div class="issue-box hide" data-issue="${key}">
+      <textarea name="${key}_note" rows="2" placeholder="Area, reason, action taken, person responsible"></textarea>
+      <div class="qp-row">${ISSUE_PHRASES.map((p) => `<button type="button" class="qp" data-qp="${id}">${esc(p)}</button>`).join('')}</div>
+      <div class="thumbs" data-thumbs="${key}"></div><button type="button" class="btn sm ghost" data-snap="${key}" data-kind="issue">Take photo</button></div>`;
+  }
+
   function fieldHtml(f, st) {
     const req = f.required ? ' <span class="req" aria-hidden="true">*</span>' : '';
     const ph = f.hint ? ` placeholder="${esc(f.hint)}"` : '';
@@ -459,22 +469,23 @@
       case 'text': case 'date': case 'time': case 'number': case 'datetime-local': {
         const list = f.list ? ` list="dl_${f.id}"` : '';
         const dl = f.list ? `<datalist id="dl_${f.id}">${st.ctx.sitesAndClients().map((s) => `<option>${esc(s)}</option>`).join('')}</datalist>` : '';
-        return `<label data-field="${f.id}">${esc(f.label)}${req}<input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}${ph}></label>${dl}`;
+        return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}${ph}></label>${dl}`;
       }
       case 'textarea':
-        return `<label data-field="${f.id}">${esc(f.label)}${req}<textarea name="${name}" rows="2"${ph}>${esc(defaultValue(f, st))}</textarea></label>${(f.phrases || []).length ? `<div class="qp-row" aria-label="Quick phrases">${f.phrases.map((p) => `<button type="button" class="qp" data-qp="${f.id}">${esc(p)}</button>`).join('')}</div>` : ''}`;
+        return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><textarea name="${name}" rows="2"${ph}>${esc(defaultValue(f, st))}</textarea></label>${(f.phrases || []).length ? `<div class="qp-row" aria-label="Quick phrases">${f.phrases.map((p) => `<button type="button" class="qp" data-qp="${f.id}">${esc(p)}</button>`).join('')}</div>` : ''}`;
       case 'select':
-        return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}">${options(f, st).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`;
+        return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><select name="${name}">${options(f, st).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`;
       case 'radio':
-        return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}"><option value="">Select…</option>${options(f, st).map((o) => `<option ${f.default && o === defaultValue(f, st) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+        return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><select name="${name}"><option value="">Select…</option>${options(f, st).map((o) => `<option ${f.default && o === defaultValue(f, st) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>${options(f, st).some(isIssue) ? issueBox(name) : ''}`;
       case 'checks':
+        if (f.optionsFrom === 'staff' && !options(f, st).length) return `<label data-field="${f.id}"><span class="lbl">${esc(f.label)}${req}</span><input name="${name}_typed" placeholder="Type names, separated by commas"><small class="muted">No cleaners or team leaders on the Team page yet. Add them there to pick from a list.</small></label>`;
         return `<fieldset data-field="${f.id}" class="opts"><legend>${esc(f.label)}${req}</legend><div class="opt-row">${options(f, st).map((o) =>
           `<label class="opt"><input type="checkbox" name="${name}" value="${esc(o)}" ${f.default === 'onShift' && st.ctx.onShiftNames().includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
       case 'checklist':
         return `<div class="checklist" data-field="${f.id}">${f.items.map((it, i) => {
           const opts = (f.naItems && f.naItems.includes(it)) ? DONE3 : f.options;
           return `<div class="cl-row" data-i="${i}"><div class="cl-item">${esc(it)}${f.required ? ' <span class="req">*</span>' : ''}</div><select class="cl-pick" name="${name}_${i}" aria-label="${esc(it)}"><option value="">Select…</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
-            ${f.notes !== false ? `<input class="cl-note hide" name="${name}_${i}_note" placeholder="Area, reason, action, person responsible">` : ''}</div>`;
+            ${issueBox(`${name}_${i}`)}</div>`;
         }).join('')}
           <button type="button" class="link-btn" data-fill="${f.id}" data-val="${esc(f.options[0])}">Mark all as “${esc(f.options[0])}”</button></div>`;
       case 'counts':
@@ -531,12 +542,9 @@
   }
 
   function onChange(st, el) {
-    // reveal the note box when a checklist item is not OK
-    const row = el.closest('.cl-row');
-    if (row) {
-      const note = row.querySelector('.cl-note');
-      if (note) note.classList.toggle('hide', !/Not completed|Issue/.test(el.value));
-    }
+    // show the note + photo box when an item is not completed or has an issue
+    const box = el.name && st.form.querySelector(`[data-issue="${el.name}"]`);
+    if (box) box.classList.toggle('hide', !isIssue(el.value));
     // stock count: show last known qty when the site is picked; suggest the low-items text
     if (st.type === 'stock') {
       if (el.name === 'f_site') {
@@ -584,9 +592,9 @@
     } else if (t.dataset.fill) {
       const f = findField(st.def, t.dataset.fill);
       f.items.forEach((_, i) => { const r = st.form.querySelector(`[name="f_${f.id}_${i}"]`); if (r && [...r.options].some((o) => o.value === t.dataset.val)) r.value = t.dataset.val; });
-      st.form.querySelectorAll(`[data-field="${f.id}"] .cl-note`).forEach((n) => n.classList.add('hide'));
+      st.form.querySelectorAll(`[data-field="${f.id}"] .issue-box`).forEach((n) => n.classList.add('hide'));
     } else if (t.dataset.snap) {
-      snap(st, t.dataset.kind, '', (rec) => { st.photos[t.dataset.snap].push(rec); renderThumbs(st, t.dataset.snap); });
+      snap(st, t.dataset.kind, '', (rec) => { (st.photos[t.dataset.snap] = st.photos[t.dataset.snap] || []).push(rec); renderThumbs(st, t.dataset.snap); });
     } else if (t.dataset.addpair) {
       addPair(st, findField(st.def, t.dataset.addpair));
     } else if (t.dataset.pairsnap) {
@@ -710,11 +718,11 @@
         const n = 'f_' + f.id;
         let val;
         switch (f.type) {
-          case 'radio': val = pick(F, n); break;
-          case 'checks': val = [...F.querySelectorAll(`[name="${n}"]:checked`)].map((x) => x.value); if (f.required && !val.length) errors.push({ f, msg: `${f.label} is required.` }); break;
+          case 'radio': val = pick(F, n); if (isIssue(val) && F.querySelector(`[data-issue="${n}"]`)) { v[f.id + 'Note'] = (F.querySelector(`[name="${n}_note"]`).value || '').trim(); v[f.id + 'Photos'] = (st.photos[n] || []).map(strip); } break;
+          case 'checks': val = F.querySelector(`[name="${n}_typed"]`) ? F.querySelector(`[name="${n}_typed"]`).value.split(/\s*,\s*/).filter(Boolean) : [...F.querySelectorAll(`[name="${n}"]:checked`)].map((x) => x.value); if (f.required && !val.length) errors.push({ f, msg: `${f.label} is required.` }); break;
           case 'declaration': val = F.querySelector(`[name="${n}"]`).checked; break;
           case 'checklist':
-            val = f.items.map((it, i) => ({ item: it, value: pick(F, `${n}_${i}`), note: ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() }));
+            val = f.items.map((it, i) => ({ item: it, value: pick(F, `${n}_${i}`), note: isIssue(pick(F, `${n}_${i}`)) ? ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() : '', photos: isIssue(pick(F, `${n}_${i}`)) ? (st.photos[`${n}_${i}`] || []).map(strip) : [] }));
             if (f.required && val.some((x) => !x.value)) errors.push({ f, msg: `${s.title}: answer every item (${val.filter((x) => !x.value).length} left).` });
             break;
           case 'counts':
@@ -758,11 +766,12 @@
           case 'checks': blk.rows.push([f.label, (val || []).join(', ') || '—']); break;
           case 'declaration': blk.rows.push(['Declaration', (val ? '☑ ' : '☐ ') + f.text]); break;
           case 'signature': break;
-          case 'checklist': blk.tables.push({ head: ['Item', 'Result', 'Note'], rows: val.map((x) => [x.item, x.value, x.note]) }); break;
+          case 'checklist': blk.tables.push({ head: ['Item', 'Result', 'Note'], rows: val.map((x) => [x.item, x.value, x.note]) }); val.forEach((x) => (x.photos || []).forEach((p) => blk.photos.push({ fileId: p.fileId, caption: `Issue · ${x.item}` }))); break;
           case 'counts': blk.tables.push({ head: ['Item', 'Quantity on hand'], rows: val.map((x) => [x.item, x.qty === '' ? '—' : x.qty + ' ' + x.unit]) }); break;
           case 'table': blk.tables.push({ head: f.columns.map((c) => c.label), rows: val.length ? val.map((r) => f.columns.map((c) => r[c.id])) : [f.columns.map((c, i) => (i ? '' : 'None'))] }); break;
           case 'photos': val.forEach((p) => blk.photos.push({ fileId: p.fileId, caption: `${f.label} · ${p.address || ''} · ${new Date(p.timestamp || Date.now()).toLocaleString(cfg.LOCALE)}` })); break;
           case 'pairs': val.forEach((p) => blk.pairs.push({ before: p.before && p.before.fileId, after: p.after && p.after.fileId, left: `${f.left}: ${p.left}`, right: `${f.right}: ${p.right}` })); break;
+          case 'radio': blk.rows.push([f.label, val || '—']); if (v[f.id + 'Note']) blk.rows.push(['Issue note', v[f.id + 'Note']]); (v[f.id + 'Photos'] || []).forEach((p) => blk.photos.push({ fileId: p.fileId, caption: `Issue · ${f.label}` })); break;
           default: blk.rows.push([f.label, (f.type === 'datetime-local' ? String(val || '').replace('T', ' ') : val) || '—']);
         }
       });

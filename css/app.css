@@ -610,3 +610,12 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
 }
 
 .launch small { display: block; font-size: .78rem; font-weight: 500; color: var(--muted); margin-top: .2rem; }
+
+/* label text and * together */
+.form label > .lbl { display: block; }
+/* note + photo when an item is not completed / has an issue */
+.issue-box { display: grid; gap: .45rem; margin: .1rem 0 .4rem; padding: .7rem; border: 1px solid #f1c9c2; border-radius: 12px; background: #fff8f6; }
+.issue-box textarea { font: inherit; font-size: .9rem; padding: .5rem .65rem; border: 1px solid #e6cfc9; border-radius: 10px; background: #fff; resize: vertical; }
+.issue-box .qp-row { margin: 0; }
+.issue-box .btn { justify-self: start; }
+.cl-row .issue-box { grid-column: 1 / -1; }
