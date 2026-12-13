@@ -126,6 +126,17 @@
       return { email: String(p.email || '').toLowerCase(), picture: /^https:\/\//.test(p.picture || '') ? p.picture : '' };
     } catch (e) { return null; }
   }
+  // Reports, stock changes, photos and sign-offs keep the name used when they were saved.
+  // Show each person's current name from the Staff list instead (matched by email).
+  function currentNames(d) {
+    const by = {};
+    (d.staff || []).forEach((s) => { if (s.email && s.name) by[String(s.email).toLowerCase()] = s.name; });
+    const fix = (list, emailKey, nameKey) => (list || []).forEach((x) => { const n = by[String(x[emailKey] || '').toLowerCase()]; if (n) x[nameKey] = n; });
+    fix(d.reports, 'email', 'name'); fix(d.moves, 'email', 'name'); fix(d.photos, 'email', 'name');
+    fix(d.timelog, 'email', 'name'); fix(d.signoffs, 'staffEmail', 'staffName'); fix(d.sales, 'email', 'name');
+    if (d.user && by[String(d.user.email).toLowerCase()]) d.user.name = by[String(d.user.email).toLowerCase()];
+    return d;
+  }
   async function startSession(credential) {
     if (S.starting) return;               // ignore a second sign-in while one is loading
     S.starting = true;
@@ -136,7 +147,7 @@
     if (card) card.insertAdjacentHTML('beforeend', '<p class="muted small" id="signing-in">Signing you in… this can take up to 10 seconds.</p>');
     let err = null;
     try {
-      S.data = await API.call('load');
+      S.data = currentNames(await API.call('load'));
       S.view = S.view || defaultView();
       render();
     } catch (e) {
