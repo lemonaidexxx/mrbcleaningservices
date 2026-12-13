@@ -35,7 +35,7 @@ const CLIENT_FACING = ['client', 'service'];
 const REVIEW_ROLES = ['supervisor']; // owner always may
 
 const SHEETS = {
-  Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added'],
+  Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo'],
   Clients:    ['ClientId', 'Name', 'Phone', 'Email', 'Address', 'Notes', 'Created'],
   Jobs:       ['JobId', 'Date', 'Start', 'End', 'ClientId', 'ClientName', 'Address', 'Service', 'AssignedEmails',
                'Status', 'Price', 'Notes', 'CalendarEventId', 'CreatedBy', 'Created', 'Updated'],
@@ -121,7 +121,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '2';
+const SCHEMA_VERSION = '3';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -171,6 +171,7 @@ const ACTIONS = {
   submitReport: submitReport_,
   reviewReport: reviewReport_,
   markReportSent: markReportSent_,
+  setMyPhoto: setMyPhoto_,
 };
 
 /* ------------------------------------------------------------------- auth */
@@ -214,7 +215,7 @@ function need_(u) {
 function load_(u) {
   const out = { user: u, statuses: JOB_STATUSES, roles: ROLES };
   out.staff = rows_('Staff').filter(function (s) { return truthy_(s.active) || has_(u); })
-    .map(function (s) { return { email: s.email, name: s.name, roles: parseRoles_(s.roles), phone: has_(u) ? s.phone : '', active: truthy_(s.active) }; });
+    .map(function (s) { return { email: s.email, name: s.name, roles: parseRoles_(s.roles), phone: has_(u) ? s.phone : '', active: truthy_(s.active), photo: String(s.photo || '') }; });
 
   const allJobs = rows_('Jobs');
   const mine = function (j) { return splitEmails_(j.assignedEmails).indexOf(u.email) >= 0; };
@@ -418,6 +419,16 @@ function saveSale_(u, d) {
     rec.name = u.name;
     rec.created = new Date();
     return cleanRow_(append_('Sales', rec));
+  });
+}
+
+// Anyone may set or clear their own profile photo: a small square JPEG (about 10 KB) kept on the Staff sheet.
+function setMyPhoto_(u, d) {
+  const photo = String(d.photo || '');
+  if (photo && (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(photo) || photo.length > 45000)) throw new Error('That photo could not be used. Try another one.');
+  return withLock_(function () {
+    update_('Staff', 'email', u.email, { photo: photo });
+    return { ok: true };
   });
 }
 

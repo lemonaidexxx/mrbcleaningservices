@@ -86,7 +86,7 @@
         ${msg ? `<p class="alert">${esc(msg)}</p>` : ''}
         ${demo ? `<div class="demo-note"><strong>Demo mode.</strong> The app isn't connected to Google yet, so it uses sample data saved only in this browser. Pick a person to see their dashboard.</div>
           <div class="demo-people">${API.Demo.people().map((p) => `<button class="person" data-act="demo-login" data-email="${esc(p.email)}">
-            <span class="avatar">${esc(initials(p.name))}</span><span><strong>${esc(p.name)}</strong><small>${esc(p.roles.join(', '))}</small></span></button>`).join('')}</div>
+            <span class="avatar">${esc(initials(p.name))}</span><span><strong>${esc(p.name)}</strong><small>${esc(p.roles.map(roleLabel).join(' + '))}</small></span></button>`).join('')}</div>
           <button class="link-btn" data-act="demo-reset">Reset demo data</button>`
         : `<p>Sign in with the Google account the owner added to the staff list.</p><div id="gsi-btn" class="gsi"></div>`}
         <p class="small muted"><a href="index.html">← Back to website</a></p>
@@ -143,11 +143,9 @@
   function previewChoices() {
     const all = S.full || S.data;
     const out = [];
-    API.ROLES.filter((r) => r !== 'owner').forEach((r) => {
-      const people = all.staff.filter((s) => s.active && s.roles.includes(r));
-      if (people.length) people.forEach((p) => out.push({ key: r + '|' + p.email, label: `${roleLabel(r)} — ${p.name}`, user: { email: p.email, name: p.name, roles: p.roles } }));
-      else out.push({ key: r + '|', label: `${roleLabel(r)} (example — nobody has this role yet)`, user: { email: 'example-' + r + '@preview', name: 'Example ' + roleLabel(r), roles: [r] } });
-    });
+    all.staff.filter((s) => s.active && !s.roles.includes('owner')).sort((a, b) => a.name.localeCompare(b.name))
+      .forEach((p) => out.push({ key: 'p|' + p.email, group: 'People', label: `${p.name} — ${p.roles.map(roleLabel).join(' + ')}`, user: { email: p.email, name: p.name, roles: p.roles } }));
+    API.ROLES.filter((r) => r !== 'owner').forEach((r) => out.push({ key: 'r|' + r, group: 'One role only', label: roleLabel(r) + ' only', user: { email: 'example-' + r + '@preview', name: 'Example ' + roleLabel(r), roles: [r] } }));
     return out;
   }
   function enterPreview(key) {
@@ -180,8 +178,66 @@
   }
 
   /* --------------------------------------------------------------- shell */
+  // Line icons for the sidebar only (drawn for this app), stroked with the text colour.
+  const svg = (d) => `<svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    overview: svg('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
+    checks: svg('<rect x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9 4.5V3.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v.7"/><path d="m8.8 13 2.2 2.2 4.4-4.6"/>'),
+    schedule: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17.2h2"/>'),
+    myjobs: svg('<rect x="3.5" y="7" width="17" height="13" rx="2.5"/><path d="M9 7V5.5C9 4.7 9.7 4 10.5 4h3c.8 0 1.5.7 1.5 1.5V7"/><path d="M3.5 12.5h17"/>'),
+    stock: svg('<path d="M12 3 20 7.3v9.4L12 21l-8-4.3V7.3L12 3Z"/><path d="m4 7.3 8 4.4 8-4.4M12 11.7V21"/>'),
+    sales: svg('<path d="M4.5 20V11M10 20V6M15.5 20v-7M21 20V9"/>'),
+    records: svg('<path d="M4 8.5c0-1.1.9-2 2-2h2l1.5-2h5L16 6.5h2c1.1 0 2 .9 2 2V18c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V8.5Z"/><circle cx="12" cy="13" r="3.5"/>'),
+    team: svg('<circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 19.5c.6-3.3 3.1-5.3 6.2-5.3s5.6 2 6.2 5.3"/><path d="M15.5 5.3a3.4 3.4 0 0 1 0 6.4M17.6 14.6c1.9.8 3.2 2.5 3.6 4.9"/>'),
+    refresh: svg('<path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20.5 5v6.5H14"/>'),
+    signout: svg('<path d="M14 4.5h3.5c1.1 0 2 .9 2 2v11c0 1.1-.9 2-2 2H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>'),
+  };
+
+  // Profile photos are stored on the Staff sheet as a small JPEG.
+  const photoOf = (email) => { const all = S.full || S.data; const s = all && all.staff.find((x) => x.email === email); return (s && s.photo) || ''; };
+  const av = (email, name, cls) => {
+    const p = photoOf(email);
+    return p ? `<img class="avatar ${cls || ''}" src="${esc(p)}" alt="" title="${esc(name)}">` : `<span class="avatar ${cls || ''}" title="${esc(name)}">${esc(initials(name))}</span>`;
+  };
+  function shrinkPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const n = 192, c = document.createElement('canvas'); c.width = c.height = n;
+        const side = Math.min(img.width, img.height);
+        c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, n, n);
+        URL.revokeObjectURL(img.src);
+        resolve(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => reject(new Error('That file is not a picture this browser can open.'));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  function profileForm() {
+    const u = me(), p = photoOf(u.email);
+    const m = modal('My profile', `<div class="profile">
+        ${av(u.email, u.name, 'xl')}
+        <div><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small><small>${esc(u.roles.map(roleLabel).join(' + '))}</small></div></div>
+      <p class="small muted">Your photo shows next to your name for the team. Pick a clear photo of your face; it is cropped to a square.</p>
+      <input type="file" accept="image/*" id="pf-file" hidden>
+      <div class="form-actions">${p ? '<button type="button" class="btn ghost" id="pf-remove">Remove photo</button>' : '<button type="button" class="btn ghost" data-act="close">Close</button>'}
+        <button type="button" class="btn" id="pf-pick">${p ? 'Change photo' : 'Add profile photo'}</button></div>`, { noFocus: true });
+    const input = m.querySelector('#pf-file');
+    const save = (photo) => run('Saving photo…', async () => {
+      await API.call('setMyPhoto', { photo });
+      [S.data, S.full].forEach((d) => { const s = d && d.staff.find((x) => x.email === u.email); if (s) s.photo = photo; });
+      closeModal(); render(); toast(photo ? 'Photo saved' : 'Photo removed');
+    });
+    m.querySelector('#pf-pick').addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      if (!input.files[0]) return;
+      try { save(await shrinkPhoto(input.files[0])); } catch (e) { toast(e.message, true); }
+    });
+    const rm = m.querySelector('#pf-remove'); if (rm) rm.addEventListener('click', () => save(''));
+  }
+
   const TABS = [
-    { id: 'overview', label: 'Overview', icon: '◎', ok: () => isOwner() },
+    { id: 'overview', label: 'Overview', icon: '◎', ok: () => true },
     { id: 'checks', label: 'Site checks', icon: '✔', ok: () => has('teamleader', 'supervisor', 'scheduler') },
     { id: 'schedule', label: 'Schedule', icon: '▦', ok: () => has('scheduler') },
     { id: 'myjobs', label: 'My jobs', icon: '✓', ok: () => me().roles.includes('cleaner') || S.data.jobs.some((j) => emails(j).includes(me().email)) },
@@ -209,10 +265,10 @@
       <div class="shell">
         <nav class="rail" aria-label="Sections">
           <div class="rail-logo"><img src="assets/logo.png" alt=""><span>MRB <b>Staff</b></span></div>
-          ${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}" ${t.id === view ? 'aria-current="page"' : ''}><span class="tl">${esc(t.label)}</span></button>`).join('')}
+          ${tabs().map((t) => `<button class="tab ${t.id === view || (view === 'job' && t.id === S.back) ? 'on' : ''}" data-act="nav" data-view="${t.id}" ${t.id === view ? 'aria-current="page"' : ''}>${ICON[t.id] || ''}<span class="tl">${esc(t.label)}</span></button>`).join('')}
           <div class="rail-foot">
-            <button class="tab" data-act="refresh"><span class="tl">Reload data</span></button>
-            <button class="tab" data-act="signout"><span class="tl">Sign out</span></button>
+            <button class="tab" data-act="refresh">${ICON.refresh}<span class="tl">Reload data</span></button>
+            <button class="tab" data-act="signout">${ICON.signout}<span class="tl">Sign out</span></button>
           </div>
         </nav>
         <div class="panel">
@@ -221,8 +277,8 @@
             ${API.DEMO ? '<span class="pill demo">Demo data</span>' : ''}
             <div class="who">
               ${realOwner() ? `<label class="preview-pick"><span class="sr-only">Preview the app as</span><select data-act-preview aria-label="Preview the app as another role">
-                <option value="">Preview as…</option>${previewChoices().map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
-              <span class="avatar sm">${esc(initials(u.name))}</span><span class="who-text"><strong>${esc(u.name)}</strong><small>${esc(u.roles.map(roleLabel).join(', '))}</small></span>
+                <option value="">Preview as…</option>${['People', 'One role only'].map((g) => `<optgroup label="${g}">${previewChoices().filter((c) => c.group === g).map((c) => `<option value="${esc(c.key)}" ${S.previewKey === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>` : ''}
+              <button type="button" class="who-btn" data-act="profile" title="My profile and photo">${av(u.email, u.name, 'sm')}<span class="who-text"><strong>${esc(u.name)}</strong></span></button>
               <button class="btn ghost sm m-only" data-act="signout">Sign out</button></div>
           </header>
           <main class="main" id="main">${VIEWS[view]()}</main>
@@ -260,7 +316,7 @@
         <label class="tv-sort"><span>Sort by</span><select aria-label="Sort by"><option value="">Default order</option>${labels.map((l, i) => l ? `<option value="${i}">${esc(l)}</option>` : '').join('')}</select></label>
         <button type="button" class="btn sm ghost tv-dir"></button>
         <details class="tv-cols"><summary class="btn sm ghost">Columns</summary><div class="tv-menu">${labels.map((l, i) => l ? `<label class="check"><input type="checkbox" value="${i}"> ${esc(l)}</label>` : '').join('')}<button type="button" class="link-btn tv-reset">Reset view</button></div></details>`;
-      (t.closest('.table-wrap') || t).before(bar);
+      if (rows.length >= 4) (t.closest('.table-wrap') || t).before(bar); // short tables: just click a heading to sort
       const sel = bar.querySelector('select'), dirBtn = bar.querySelector('.tv-dir'), q = bar.querySelector('.tv-q');
       const sync = () => {
         sel.value = st.sort == null ? '' : String(st.sort);
@@ -314,9 +370,10 @@
   const after = {};
   const VIEWS = {
     overview() {
-      const d = S.data, t = today();
+      const d = S.data, t = today(), u = me(), own = isOwner();
       const wk = ymd(monday(new Date())), wkEnd = ymd(addDays(monday(new Date()), 6));
       const todays = d.jobs.filter((j) => j.date === t && j.status !== 'Cancelled');
+      const mineToday = todays.filter((j) => emails(j).includes(u.email));
       const working = workingNow();
       const weekSales = d.sales.filter((s) => s.date >= wk && s.date <= wkEnd).reduce((a, s) => a + Number(s.amount), 0);
       const unpaid = d.sales.filter((s) => s.status !== 'Paid').reduce((a, s) => a + Number(s.amount), 0);
@@ -328,26 +385,39 @@
         const s = addDays(monday(new Date()), -7 * i), e = addDays(s, 6);
         weeks.push({ label: s.toLocaleDateString(cfg.LOCALE, { day: 'numeric', month: 'short' }), v: d.sales.filter((x) => x.date >= ymd(s) && x.date <= ymd(e)).reduce((a, x) => a + Number(x.amount), 0) });
       }
+      // Each role adds its own parts, so someone with several roles sees all of them on one page.
+      const show = {
+        mine: !own && (u.roles.includes('cleaner') || mineToday.length > 0),
+        jobs: has('scheduler'),
+        checks: has('teamleader', 'supervisor', 'scheduler'),
+        sales: has('sales'),
+        stock: has('restocker', 'teamleader', 'supervisor'),
+      };
+      const clock = myClock();
+      const k = [];
+      if (show.mine) k.push(kpi('My jobs today', mineToday.length, clock ? 'clocked in since ' + niceTime(clock.timestamp) : 'not clocked in'));
+      if (show.jobs) k.push(kpi('Jobs today', todays.length, `${todays.filter((j) => j.status === 'Completed').length} done`), kpi('Working now', working.length, working.map((w) => w.name.split(' ')[0]).join(', ') || 'nobody clocked in'));
+      if (show.sales) k.push(kpi('Sales this week', money(weekSales), `${d.sales.filter((s) => s.date >= wk).length} sales`), kpi('Unpaid', money(unpaid), `${d.sales.filter((s) => s.status !== 'Paid').length} invoices`, unpaid > 0 ? 'warn' : ''));
+      if (show.stock) k.push(kpi('Low stock', low.length, low.map((i) => i.item).slice(0, 2).join(', ') || 'all good', low.length ? 'warn' : ''));
+      const cards = [];
+      if (show.mine) cards.push(`<section class="card"><h2>My jobs today</h2>${jobList(mineToday, false, true)}</section>`);
+      if (show.jobs) cards.push(
+        `<section class="card"><h2>Who is working now</h2>${working.length ? `<ul class="list">${working.map((w) => `<li>${av(w.email, w.name, 'sm')}<div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small>${w.address ? `<small class="muted">${esc(w.address)}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in right now.</p>'}</section>`,
+        `<section class="card"><h2>Today's jobs</h2>${jobList(todays, true)}</section>`,
+        `<section class="card"><h2>Work distribution this week</h2>${bars(dist.map((x) => ({ label: x.name, v: x.hours, note: `${x.jobs} jobs · ${x.hours.toFixed(1)} h` })))}</section>`);
+      if (show.sales) cards.push(`<section class="card"><h2>Sales, last 8 weeks</h2>${bars(weeks.map((w) => ({ label: w.label, v: w.v, note: money(w.v) })))}</section>`);
+      if (show.stock) cards.push(`<section class="card"><h2>Low stock</h2>${low.length ? `<ul class="list">${low.map((i) => `<li><div><strong>${esc(i.item)}</strong><small>${esc(i.qty)} ${esc(i.unit)} left · reorder at ${esc(i.minQty)}${i.site ? ' · ' + esc(i.site) : ''}</small></div><span class="pill warn">Low</span></li>`).join('')}</ul>` : '<p class="empty">Everything is above its minimum.</p>'}</section>`);
+      if (show.jobs) cards.push(`<section class="card"><h2>Latest sign-offs</h2>${signoffList(d.signoffs.slice(-5).reverse())}</section>`);
+      const combo = !own && u.roles.length > 1
+        ? `<p class="muted">You are <strong>${esc(u.roles.map(roleLabel).join(' + '))}</strong>, so this page brings together what each of your roles needs.</p>` : '';
       return `
-        <h1 class="page-title">Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${esc(me().name.split(' ')[0])}</h1>
-        <div class="kpis">
-          ${kpi('Jobs today', todays.length, `${todays.filter((j) => j.status === 'Completed').length} done`)}
-          ${kpi('Working now', working.length, working.map((w) => w.name.split(' ')[0]).join(', ') || 'nobody clocked in')}
-          ${kpi('Sales this week', money(weekSales), `${d.sales.filter((s) => s.date >= wk).length} sales`)}
-          ${kpi('Unpaid', money(unpaid), `${d.sales.filter((s) => s.status !== 'Paid').length} invoices`, unpaid > 0 ? 'warn' : '')}
-          ${kpi('Low stock', low.length, low.map((i) => i.item).slice(0, 2).join(', ') || 'all good', low.length ? 'warn' : '')}
-        </div>
-        ${urgentReports().length ? `<section class="card warn-card"><h2>Needs attention</h2>${reportList(urgentReports())}</section>` : ''}
+        <h1 class="page-title">Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${esc(u.name.split(' ')[0])}</h1>
+        ${combo}
+        ${k.length ? `<div class="kpis">${k.join('')}</div>` : ''}
+        ${show.checks && urgentReports().length ? `<section class="card warn-card"><h2>Needs attention</h2>${reportList(urgentReports())}</section>` : ''}
         ${reviewCard()}
-        <section class="card"><h2>Site checks today</h2>${siteStatusTable()}</section>
-        <div class="grid2">
-          <section class="card"><h2>Who is working now</h2>${working.length ? `<ul class="list">${working.map((w) => `<li><span class="avatar sm">${esc(initials(w.name))}</span><div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small>${w.address ? `<small class="muted">${esc(w.address)}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in right now.</p>'}</section>
-          <section class="card"><h2>Today's jobs</h2>${jobList(todays, true)}</section>
-          <section class="card"><h2>Work distribution this week</h2>${bars(dist.map((x) => ({ label: x.name, v: x.hours, note: `${x.jobs} jobs · ${x.hours.toFixed(1)} h` })))}</section>
-          <section class="card"><h2>Sales, last 8 weeks</h2>${bars(weeks.map((w) => ({ label: w.label, v: w.v, note: money(w.v) })))}</section>
-          <section class="card"><h2>Low stock</h2>${low.length ? `<ul class="list">${low.map((i) => `<li><div><strong>${esc(i.item)}</strong><small>${esc(i.qty)} ${esc(i.unit)} left · reorder at ${esc(i.minQty)}</small></div><span class="pill warn">Low</span></li>`).join('')}</ul>` : '<p class="empty">Everything is above its minimum.</p>'}</section>
-          <section class="card"><h2>Latest sign-offs</h2>${signoffList(d.signoffs.slice(-5).reverse())}</section>
-        </div>`;
+        ${show.checks ? `<section class="card"><h2>Site checks today</h2>${siteStatusTable()}</section>` : ''}
+        ${cards.length ? `<div class="grid2">${cards.join('')}</div>` : ''}`;
     },
 
     checks() {
@@ -386,13 +456,13 @@
           return `<div class="day ${ds === today() ? 'is-today' : ''}"><div class="day-head"><strong>${esc(d.toLocaleDateString(cfg.LOCALE, { weekday: 'short' }))}</strong> ${d.getDate()}</div>
             ${list.map((j) => `<button class="job-chip ${statusClass(j.status)}" data-act="open-job" data-id="${esc(j.jobId)}">
               <span class="t">${esc(j.start || '')}${j.end ? '–' + esc(j.end) : ''}</span><span class="c">${esc(j.clientName)}</span>
-              <span class="s">${esc(j.service || '')}</span><span class="who-row">${emails(j).map((e) => `<span class="avatar xs" title="${esc(staffName(e))}">${esc(initials(staffName(e)))}</span>`).join('') || '<em>unassigned</em>'}</span></button>`).join('') || '<span class="none">—</span>'}
+              <span class="s">${esc(j.service || '')}</span><span class="who-row">${emails(j).map((e) => av(e, staffName(e), 'xs')).join('') || '<em>unassigned</em>'}</span></button>`).join('') || '<span class="none">—</span>'}
             <button class="add-day" data-act="new-job" data-date="${ds}" aria-label="Add job on ${esc(niceDate(ds))}">+</button></div>`;
         }).join('')}</div>
         <div class="grid2">
           <section class="card"><h2>How work is distributed this week</h2>${bars(dist.map((x) => ({ label: x.name, v: x.hours, note: `${x.jobs} jobs · ${x.hours.toFixed(1)} h` })))}
             ${idle.length ? `<p class="muted small">No jobs yet: ${idle.map((s) => esc(s.name)).join(', ')}</p>` : ''}</section>
-          <section class="card"><h2>Who is working now</h2>${workingNow().length ? `<ul class="list">${workingNow().map((w) => `<li><span class="avatar sm">${esc(initials(w.name))}</span><div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small></div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in.</p>'}</section>
+          <section class="card"><h2>Who is working now</h2>${workingNow().length ? `<ul class="list">${workingNow().map((w) => `<li>${av(w.email, w.name, 'sm')}<div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small></div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in.</p>'}</section>
         </div>`;
     },
 
@@ -506,20 +576,19 @@
         <p class="muted">Staff sign in with the Google account listed here. Their roles decide which dashboards they see.</p>
         <section class="card"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Google account</th><th>Roles</th><th>This week</th><th>Status</th><th></th></tr></thead><tbody>
           ${staff.map((s) => { const d = dist.find((x) => x.email === s.email); const w = working.find((x) => x.email === s.email);
-            return `<tr class="${s.active ? '' : 'inactive'}"><td><span class="avatar xs">${esc(initials(s.name))}</span> <strong>${esc(s.name)}</strong></td><td>${esc(s.email)}</td>
+            return `<tr class="${s.active ? '' : 'inactive'}"><td>${av(s.email, s.name, 'xs')} <strong>${esc(s.name)}</strong></td><td>${esc(s.email)}</td>
             <td>${s.roles.map((r) => `<span class="pill role">${esc(roleLabel(r))}</span>`).join(' ')}</td><td>${d ? `${d.jobs} jobs · ${d.hours.toFixed(1)} h` : '—'}</td>
             <td>${!s.active ? '<span class="pill">Inactive</span>' : w ? '<span class="pill st-prog">Working</span>' : '<span class="pill">Off</span>'}</td>
-            <td class="row-actions"><button class="btn sm ghost" data-act="edit-staff" data-email="${esc(s.email)}">Edit</button></td></tr>`; }).join('')}
+            <td class="row-actions">${s.active && !s.roles.includes('owner') ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc('p|' + s.email)}">Preview</button>` : ''}<button class="btn sm ghost" data-act="edit-staff" data-email="${esc(s.email)}">Edit</button></td></tr>`; }).join('')}
         </tbody></table></div></section>
         <section class="card"><h2>What each role can do</h2>
-          <p class="small muted">Use <strong>Preview as…</strong> at the top to see the app exactly as each role sees it.</p>
+          <p class="small muted">A person can have several roles; they then see every page and form those roles allow, combined. Use <strong>Preview as…</strong> at the top, or Preview on a person above, to see exactly what someone sees.</p>
           <div class="table-wrap"><table class="roles-t"><thead><tr><th>Role</th><th>What they do</th><th>Forms they fill in</th><th>Pages</th><th></th></tr></thead><tbody>
           ${API.ROLES.map((r) => {
             const forms = Object.values(Forms.DEFS).filter((d) => d.roles.includes(r) || r === 'owner').map((d) => d.title);
             const pages = TABS.filter((t) => roleSees(r, t)).map((t) => t.label);
-            const first = S.data.staff.find((s) => s.active && s.roles.includes(r) && r !== 'owner');
             return `<tr><td><strong>${esc(roleLabel(r))}</strong></td><td>${esc(ROLE_INFO[r].desc)}</td><td>${esc(forms.join(', ') || '—')}</td><td>${esc(pages.join(', '))}</td>
-              <td>${r !== 'owner' ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc(r + '|' + (first ? first.email : ''))}">Preview</button>` : ''}</td></tr>`;
+              <td>${r !== 'owner' ? `<button class="btn sm ghost" data-act="preview-role" data-key="${esc('r|' + r)}">Preview</button>` : ''}</td></tr>`;
           }).join('')}</tbody></table></div></section>`;
     },
   };
@@ -928,6 +997,7 @@
       mailto: () => mailtoReport(id),
       'exit-preview': () => exitPreview(),
       'preview-role': () => enterPreview(b.dataset.key),
+      profile: () => profileForm(),
     };
     if (A[a]) A[a]();
   });
@@ -974,7 +1044,7 @@
         upsert(S.data.sales, 'saleId', saved); toast('Sale saved');
       } else if (kind === 'staff') {
         const saved = await API.call('saveStaff', { staff: { email: f.email, name: f.name, phone: f.phone, roles: [].concat(f.roles || []), active: !!f.active } });
-        upsert(S.data.staff, 'email', saved); toast('Staff saved');
+        upsert(S.data.staff, 'email', Object.assign({}, S.data.staff.find((x) => x.email === saved.email), saved)); toast('Staff saved');
       }
       closeModal(); render();
     });

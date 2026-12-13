@@ -249,6 +249,12 @@
         if (i >= 0) db.sales[i] = rec; else db.sales.push(Object.assign(rec, { saleId: uid('$') }));
         save(); return rec;
       },
+      setMyPhoto({ photo }) {
+        if (photo && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) || photo.length > 45000)) throw new Error('That photo could not be used. Try another one.');
+        const s = db.staff.find((x) => x.email === user.email);
+        if (s) s.photo = photo || '';
+        save(); return { ok: true };
+      },
       saveStaff({ staff }) {
         need('owner');
         const i = db.staff.findIndex((x) => x.email === staff.email);

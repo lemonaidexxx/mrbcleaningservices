@@ -15,6 +15,10 @@
 
 **Report flow** (from the Mr. B templates): Team Leader → closing inspection and stock count · Site Supervisor → supervisor shift report and handover, then the client Daily Shift Report (one click fills it in from that day's inspection, shift report and stock) · Manager → **Reviewed by** (follow-up closed, close-out reference) → **Date sent** to the client. Reviews and sends are written into the Sheet and appended to the report's Google Doc.
 
+**Several roles.** A person can have more than one role (for example Team Leader + Cleaner). They see every page and form those roles allow, and their Overview combines the parts each role needs. The owner can preview any person (all their roles together) or any single role.
+
+**Profile photos.** Click your name at the top right to add or change your photo. It is stored as a small square JPEG in the Staff sheet's Photo column.
+
 Everything is stored in the owner's Google account:
 
 - **Google Sheet** "MRB Cleaning – Operations": Staff, Clients, Jobs, TimeLog, Photos, Signoffs, Reports, Inventory (per site), StockMoves and Sales tabs. You can download it as an Excel file at any time.
