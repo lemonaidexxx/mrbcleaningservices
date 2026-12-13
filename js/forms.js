@@ -167,7 +167,7 @@
           { id: 'overall', type: 'radio', label: 'Overall result', options: ['Excellent', 'Satisfactory', 'Needs attention'], required: true },
           { id: 'keySummary', type: 'textarea', label: 'Key summary', hint: 'The most important result, issue, or handover note (1–2 sentences).', required: true, phrases: ['All work completed, no issues.', 'Work completed; minor issues noted.', 'Some work not completed – see exceptions.', 'Handover items for next shift.'] },
         ] },
-        { title: 'Worker Attendance and Time Record', note: 'Filled in from today\'s clock-ins at this site. Check and adjust.', fields: [
+        { title: 'Worker Attendance and Time Record', note: 'Filled in from today\'s roster. Add clock in and out times, then check.', fields: [
           { id: 'attendance', type: 'table', label: 'Attendance', prefill: 'attendance', addLabel: 'Add worker', columns: [
             { id: 'name', label: 'Worker name', type: 'staffSelect' }, { id: 'area', label: 'Role or area', type: 'pickAdd', options: ROLE_AREAS }, { id: 'rostered', label: 'Rostered', type: 'time' },
             { id: 'in', label: 'Clock in', type: 'time' }, { id: 'break', label: 'Break (min)', type: 'number' }, { id: 'out', label: 'Clock out', type: 'time' },

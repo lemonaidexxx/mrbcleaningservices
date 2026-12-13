@@ -23,7 +23,7 @@
   const me = () => S.data.user;
   const isTop = () => me().roles.includes('superadmin') || me().roles.includes('executive'); // sees and approves everything
   const has = (...r) => isTop() || r.some((x) => me().roles.includes(x));
-  // A worker with no lead role: no clock-in and no customer sign-off.
+  // A worker with no lead role: no customer sign-off.
   const cleanerOnly = () => !has('teamleader', 'admin');
   const isSuper = () => me().roles.includes('superadmin'); // also manages the team and previews other roles
   // Roles as the Mr. B folder names them.
@@ -518,7 +518,7 @@
       const wk = ymd(monday(new Date())), wkEnd = ymd(addDays(monday(new Date()), 6));
       const todays = d.jobs.filter((j) => j.date === t && j.status !== 'Cancelled');
       const mineToday = todays.filter((j) => emails(j).includes(u.email));
-      const working = workingNow();
+      const working = onJobNow();
       const weekSales = d.sales.filter((s) => s.date >= wk && s.date <= wkEnd).reduce((a, s) => a + Number(s.amount), 0);
       const unpaid = d.sales.filter((s) => s.status !== 'Paid').reduce((a, s) => a + Number(s.amount), 0);
       const low = d.inventory.filter((i) => Number(i.qty) <= Number(i.minQty));
@@ -537,16 +537,15 @@
         sales: has('admin'),
         stock: has('restocker', 'teamleader', 'admin'),
       };
-      const clock = myClock();
       const k = [];
-      if (show.mine) k.push(kpi('My jobs today', mineToday.length, clock ? 'clocked in since ' + niceTime(clock.timestamp) : 'not clocked in'));
-      if (show.jobs) k.push(kpi('Jobs today', todays.length, `${todays.filter((j) => j.status === 'Completed').length} done`), kpi('Working now', working.length, working.map((w) => w.name.split(' ')[0]).join(', ') || 'nobody clocked in'));
+      if (show.mine) k.push(kpi('My jobs today', mineToday.length, `${mineToday.filter((j) => j.status === 'In progress').length} in progress · ${mineToday.filter((j) => j.status === 'Completed').length} done`));
+      if (show.jobs) k.push(kpi('Jobs today', todays.length, `${todays.filter((j) => j.status === 'Completed').length} done`), kpi('On a job now', working.length, working.map((w) => w.name.split(' ')[0]).join(', ') || 'no jobs in progress'));
       if (show.sales) k.push(kpi('Sales this week', money(weekSales), `${d.sales.filter((s) => s.date >= wk).length} sales`), kpi('Unpaid', money(unpaid), `${d.sales.filter((s) => s.status !== 'Paid').length} invoices`, unpaid > 0 ? 'warn' : ''));
       if (show.stock) k.push(kpi('Low stock', low.length, low.map((i) => i.item).slice(0, 2).join(', ') || 'all good', low.length ? 'warn' : ''));
       const cards = [];
       if (show.mine) cards.push(`<section class="card"><h2>My jobs today</h2>${jobList(mineToday, false, true)}</section>`);
       if (show.jobs) cards.push(
-        `<section class="card"><h2>Who is working now</h2>${working.length ? `<ul class="list">${working.map((w) => `<li>${av(w.email, w.name, 'sm')}<div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small>${w.address ? `<small class="muted">${esc(w.address)}</small>` : ''}</div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in right now.</p>'}</section>`,
+        `<section class="card"><h2>On a job now</h2>${onJobNow().length ? `<ul class="list">${onJobNow().map((w) => `<li>${av(w.email, w.name, 'sm')}<div><strong>${esc(w.name)}</strong><small><a href="#" data-act="open-job" data-id="${esc(w.jobId)}">${esc(jobLabel(w.jobId))}</a>${w.time ? ' · ' + esc(w.time) : ''}</small></div></li>`).join('')}</ul>` : '<p class="empty">No jobs in progress right now.</p>'}</section>`,
         `<section class="card"><h2>Today's jobs</h2>${jobList(todays, true)}</section>`,
         `<section class="card"><h2>Work distribution this week</h2>${bars(dist.map((x) => ({ label: x.name, v: x.hours, note: `${x.jobs} jobs · ${x.hours.toFixed(1)} h` })))}</section>`);
       if (show.sales) cards.push(`<section class="card"><h2>Sales, last 8 weeks</h2>${bars(weeks.map((w) => ({ label: w.label, v: w.v, note: money(w.v) })))}</section>`);
@@ -607,7 +606,7 @@
         <div class="grid2">
           <section class="card"><h2>How work is distributed this week</h2>${bars(dist.map((x) => ({ label: x.name, v: x.hours, note: `${x.jobs} jobs · ${x.hours.toFixed(1)} h` })))}
             ${idle.length ? `<p class="muted small">No jobs yet: ${idle.map((s) => esc(s.name)).join(', ')}</p>` : ''}</section>
-          <section class="card"><h2>Who is working now</h2>${workingNow().length ? `<ul class="list">${workingNow().map((w) => `<li>${av(w.email, w.name, 'sm')}<div><strong>${esc(w.name)}</strong><small>since ${esc(niceTime(w.timestamp))}${w.jobId ? ' · ' + esc(jobLabel(w.jobId)) : ''}</small></div></li>`).join('')}</ul>` : '<p class="empty">Nobody is clocked in.</p>'}</section>
+          ${`<section class="card"><h2>On a job now</h2>${onJobNow().length ? `<ul class="list">${onJobNow().map((w) => `<li>${av(w.email, w.name, 'sm')}<div><strong>${esc(w.name)}</strong><small><a href="#" data-act="open-job" data-id="${esc(w.jobId)}">${esc(jobLabel(w.jobId))}</a>${w.time ? ' · ' + esc(w.time) : ''}</small></div></li>`).join('')}</ul>` : '<p class="empty">No jobs in progress right now.</p>'}</section>`}
         </div>`;
     },
 
@@ -616,15 +615,9 @@
       const t = today();
       const now = mine.filter((j) => j.date === t), next = mine.filter((j) => j.date > t).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
       const past = mine.filter((j) => j.date < t).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
-      const clock = myClock();
       return `
         <div class="page-head"><h1 class="page-title">My jobs</h1>
           ${Forms.DEFS.service.roles.some((r) => has(r)) ? '<button class="btn ghost" data-act="open-form" data-form="service">Cleaning service report</button>' : ''}</div>
-        ${cleanerOnly() ? '' : `<section class="card clock-card ${clock ? 'in' : ''}">
-          <div><h2>${clock ? 'You are clocked in' : 'You are clocked out'}</h2>
-          <p class="muted">${clock ? 'Since ' + esc(niceTime(clock.timestamp)) + (clock.jobId ? ' · ' + esc(jobLabel(clock.jobId)) : '') : 'Clock in when you arrive at a job. Your location is saved with it.'}</p></div>
-          ${clock ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(clock.jobId || '')}">Clock out</button>` : ''}
-        </section>`}
         <section class="card"><h2>Today</h2>${jobList(now, false, true)}</section>
         <section class="card"><h2>Coming up</h2>${jobList(next, false, true)}</section>
         ${past.length ? `<section class="card"><h2>Recent</h2>${jobList(past, false, true)}</section>` : ''}`;
@@ -637,8 +630,6 @@
       const signs = S.data.signoffs.filter((s) => s.jobId === j.jobId);
       const assigned = emails(j).includes(me().email);
       const canWork = assigned || has('admin');
-      const clock = myClock();
-      const hereIn = clock && clock.jobId === j.jobId;
       const usedItems = (S.data.moves || []).filter((m) => m.jobId === j.jobId);
       const workReports = (S.data.reports || []).filter((r) => r.jobId === j.jobId);
       return `
@@ -654,7 +645,6 @@
             ${j.notes ? `<dt>Notes</dt><dd>${esc(j.notes)}</dd>` : ''}</dl></section>
           ${canWork ? `<section class="card"><h2>On site</h2>
             <div class="actions">
-              ${assigned && !cleanerOnly() ? (hereIn ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(j.jobId)}">Clock out</button>` : `<button class="btn" data-act="clock" data-type="in" data-job="${esc(j.jobId)}" ${clock ? 'disabled title="Clock out of your other job first"' : ''}>Clock in here</button>`) : ''}
               <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">Take photo</button>
               ${j.status !== 'Completed' && !cleanerOnly() ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
             </div>
@@ -730,7 +720,7 @@
       const staff = S.data.staff.slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
       const wk = ymd(monday(new Date())), wkEnd = ymd(addDays(monday(new Date()), 6));
       const dist = distribution(S.data.jobs.filter((j) => j.date >= wk && j.date <= wkEnd && j.status !== 'Cancelled'));
-      const working = workingNow();
+      const working = onJobNow();
       return `
         <div class="page-head"><h1 class="page-title">Team</h1><button class="btn" data-act="edit-staff">+ Add staff</button></div>
         <p class="muted">Staff sign in with the Google account listed here. Their roles decide which dashboards they see.</p>
@@ -764,7 +754,7 @@
   function siteStatusTable() {
     const t = today();
     const cell = (r, okText) => r ? `<button class="link-btn" data-act="open-report" data-id="${esc(r.reportId)}">${r.urgent ? '⚠ ' : r.issues ? '• ' : '✓ '}${esc(okText(r))}</button>` : '<span class="pill warn">Not done</span>';
-    return `<div class="table-wrap"><table><thead><tr><th>Site</th><th>Opening check</th><th>Closing inspection</th><th>Shift report</th><th>Client report</th><th>Last stock count</th></tr></thead><tbody>
+    return `<div class="table-wrap"><table><thead><tr><th>Site</th><th>Opening check</th><th>Closing inspection</th><th title="Cleaning Supervisor Shift Report and Handover">Supervisor shift report</th><th title="Daily Shift Report &amp; Handover (sent to the client)">Daily report to client</th><th>Last stock count</th></tr></thead><tbody>
       ${cfg.SITES.map((s) => {
         const open = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Opening Check' && r.date === t);
         const close = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Closing Inspection' && r.date === t);
@@ -946,13 +936,10 @@
       reports: () => S.data.reports,
       attendance: () => {
         const t = today(), by = {};
-        S.data.timelog.filter((l) => String(l.timestamp).slice(0, 10) === t || ymd(new Date(l.timestamp)) === t)
-          .sort((a, b) => a.timestamp.localeCompare(b.timestamp)).forEach((l) => {
-            const hm = new Date(l.timestamp).toTimeString().slice(0, 5);
-            by[l.email] = by[l.email] || { name: l.name, area: '', rostered: '', in: '', break: '', out: '' };
-            if (l.type === 'in' && !by[l.email].in) by[l.email].in = hm;
-            if (l.type === 'out') by[l.email].out = hm;
-          });
+        S.data.jobs.filter((j) => j.date === t && j.status !== 'Cancelled').sort((a, b) => String(a.start).localeCompare(String(b.start)))
+          .forEach((j) => emails(j).forEach((e) => {
+            by[e] = by[e] || { name: staffName(e), area: '', rostered: j.start || '', in: '', break: '', out: '' };
+          }));
         const rows = Object.values(by);
         return rows.length ? rows : [{}];
       },
@@ -1009,7 +996,12 @@
     S.data.timelog.slice().sort((a, b) => a.timestamp.localeCompare(b.timestamp)).forEach((t) => { last[t.email] = t; });
     return Object.values(last).filter((t) => t.type === 'in' && Date.now() - new Date(t.timestamp) < 16 * 3600e3);
   }
-  function myClock() { return workingNow().find((t) => t.email === me().email) || null; }
+  // Who is on a job right now: everyone assigned to today's jobs that a Team Leader marked In progress.
+  function onJobNow() {
+    const t = today();
+    return S.data.jobs.filter((j) => j.date === t && j.status === 'In progress')
+      .flatMap((j) => emails(j).map((e) => ({ email: e, name: staffName(e), jobId: j.jobId, time: (j.start || '') + (j.end ? '–' + j.end : '') })));
+  }
 
   /* --------------------------------------------------------- forms */
   function jobForm(j) {
