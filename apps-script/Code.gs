@@ -36,6 +36,7 @@ const REVIEW_ROLES = ['supervisor']; // owner always may
 
 const SHEETS = {
   Staff:      ['Email', 'Name', 'Roles', 'Phone', 'Active', 'Added', 'Photo'],
+  Feedback:   ['Token', 'Site', 'ReportId', 'ClientEmail', 'ClientName', 'RequestedBy', 'RequestedAt', 'Rating', 'Comment', 'Request', 'SubmittedAt'],
   Clients:    ['ClientId', 'Name', 'Phone', 'Email', 'Address', 'Notes', 'Created'],
   Jobs:       ['JobId', 'Date', 'Start', 'End', 'ClientId', 'ClientName', 'Address', 'Service', 'AssignedEmails',
                'Status', 'Price', 'Notes', 'CalendarEventId', 'CreatedBy', 'Created', 'Updated'],
@@ -121,7 +122,7 @@ function addMissingColumns_(sh, headers) {
   });
 }
 // Upgrades the Sheet once after a new version is deployed, so setup() need not be re-run.
-const SCHEMA_VERSION = '4';
+const SCHEMA_VERSION = '5';
 function ensureSchema_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('SCHEMA_VERSION') === SCHEMA_VERSION) return;
@@ -144,6 +145,10 @@ function doGet() {
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
+    if (PUBLIC_ACTIONS[body.action]) { // the client's feedback form: no sign-in, only a one-time link
+      ensureSchema_();
+      return json_({ ok: true, data: PUBLIC_ACTIONS[body.action](body.data || {}) });
+    }
     const user = authenticate_(body.token);
     ensureSchema_();
     const fn = ACTIONS[body.action];
@@ -154,7 +159,10 @@ function doPost(e) {
   }
 }
 
+const PUBLIC_ACTIONS = { feedbackInfo: feedbackInfo_, submitFeedback: submitFeedback_ };
+
 const ACTIONS = {
+  requestFeedback: requestFeedback_,
   me: function (u) { return u; },
   load: load_,
   saveJob: saveJob_,
@@ -230,6 +238,7 @@ function load_(u) {
   out.inventory = has_(u, 'restocker', 'cleaner', 'teamleader', 'supervisor') ? rows_('Inventory') : [];
   out.moves = has_(u, 'restocker', 'teamleader', 'supervisor') ? rows_('StockMoves') : [];
   out.sales = has_(u, 'sales') ? rows_('Sales') : [];
+  out.feedback = has_(u, 'scheduler', 'supervisor', 'teamleader') ? rows_('Feedback').map(function (f) { delete f.token; return f; }) : [];
   out.reports = has_(u, 'scheduler', 'supervisor', 'teamleader') ? rows_('Reports') : rows_('Reports').filter(function (r) { return r.email === u.email; });
   out.reports.forEach(function (r) {
     try { r.data = JSON.parse(r.data || '{}'); } catch (e) { r.data = {}; }
@@ -432,6 +441,59 @@ function setMyPhoto_(u, d) {
   });
 }
 
+/* ------------------------------------------------------- client feedback */
+// Where clients fill in the feedback form (the website's feedback.html).
+const FEEDBACK_PAGE = 'https://lemonaidexxx.github.io/mrbcleaningservices/feedback.html';
+
+// Emails the client a one-time link to a short form with 1–5 stars. d = { site, email, clientName, reportId }
+function requestFeedback_(u, d) {
+  need_(u, 'supervisor', 'teamleader', 'scheduler');
+  const email = String(d.email || '').trim().toLowerCase();
+  if (!d.site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter the site and a valid client email.');
+  const rec = { token: Utilities.getUuid(), site: String(d.site).slice(0, 120), reportId: d.reportId || '', clientEmail: email,
+    clientName: String(d.clientName || '').slice(0, 100), requestedBy: u.name, requestedAt: new Date(), rating: '', comment: '', request: '', submittedAt: '' };
+  const link = FEEDBACK_PAGE + '?t=' + encodeURIComponent(rec.token);
+  const h = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  MailApp.sendEmail({
+    to: email,
+    subject: 'How did we do? – MR. B Cleaning & Services',
+    name: 'MR. B Cleaning & Services',
+    body: 'Hello' + (rec.clientName ? ' ' + rec.clientName : '') + ',\n\nHow was our cleaning at ' + rec.site + '? It takes under a minute:\n' + link + '\n\nThank you,\nMR. B Cleaning & Services',
+    htmlBody: '<p>Hello' + (rec.clientName ? ' ' + h(rec.clientName) : '') + ',</p><p>How was our cleaning at <strong>' + h(rec.site) + '</strong>? It takes under a minute.</p>' +
+      '<p><a href="' + link + '" style="display:inline-block;background:#1a6fb8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Rate our service</a></p>' +
+      '<p>Thank you,<br>MR. B Cleaning &amp; Services</p>',
+  });
+  withLock_(function () { append_('Feedback', rec); });
+  const out = cleanRow_(rec);
+  delete out.token;
+  return out;
+}
+
+function feedbackInfo_(d) {
+  const f = find_('Feedback', 'token', String(d.t || ''));
+  if (!f || !d.t) throw new Error('This feedback link is not valid.');
+  return { site: f.site, clientName: f.clientName, done: !!f.submittedAt };
+}
+
+function submitFeedback_(d) {
+  const t = String(d.t || '');
+  const r = Math.round(Number(d.rating));
+  if (!(r >= 1 && r <= 5)) throw new Error('Pick 1 to 5 stars.');
+  return withLock_(function () {
+    const f = find_('Feedback', 'token', t);
+    if (!f || !t) throw new Error('This feedback link is not valid.');
+    if (f.submittedAt) throw new Error('Thanks — feedback was already sent with this link.');
+    update_('Feedback', 'token', t, { rating: r, comment: String(d.comment || '').slice(0, 1000), request: String(d.request || '').slice(0, 1000),
+      clientName: String(d.name || f.clientName || '').slice(0, 100), submittedAt: new Date() });
+    return { ok: true };
+  });
+}
+
+// Run once from the editor after updating, so Google asks for permission to send email.
+function authorizeEmail() {
+  Logger.log('Emails left today: ' + MailApp.getRemainingDailyQuota());
+}
+
 function saveStaff_(u, d) {
   need_(u, 'owner');
   const s = d.staff || {};
@@ -477,6 +539,9 @@ function submitReport_(u, d) {
     rec.pdfUrl = savePdf_(rec.docUrl, '');
   }
 
+  if (d.data && d.data.feedbackEmail) {
+    try { requestFeedback_(u, { site: d.site, email: d.data.feedbackEmail, reportId: d.reportId }); } catch (e) { /* the report still saves */ }
+  }
   return withLock_(function () {
     append_('Reports', rec);
     if (d.type === 'stock') applyStockCount_(u, d.site, d.counts || [], d.reportId);

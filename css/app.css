@@ -579,3 +579,11 @@ img.avatar { object-fit: cover; padding: 0; background: #e4e4e7; }
 .cf-decl { display: flex; gap: .6rem; align-items: flex-start; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: .75rem .85rem; margin-bottom: .9rem; font-size: .9rem; font-weight: 550; cursor: pointer; }
 .cf-decl input { margin-top: .2rem; flex: none; width: 18px; height: 18px; }
 .launch { min-height: 84px; align-content: center; }
+
+/* dropdowns, quick phrases, feedback */
+.cl-pick { font: inherit; font-size: .9rem; color: var(--ink); padding: .45rem .6rem; border: 1px solid #e0e0e4; border-radius: 10px; background: #fff; min-height: 40px; width: 100%; max-width: 320px; }
+.cl-pick:focus { outline: 0; border-color: #a1a1aa; box-shadow: 0 0 0 3px rgba(26, 111, 184, .12); }
+.qp-row { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: -.35rem; }
+.qp { border: 1px dashed #c4c4cc; background: #fff; color: #3f3f46; font: inherit; font-size: .8rem; font-weight: 500; padding: .28rem .65rem; border-radius: 999px; cursor: pointer; }
+.qp:hover { background: var(--soft); border-style: solid; }
+.stars-sm { color: #f5a623; letter-spacing: 1px; font-size: .95rem; white-space: nowrap; }

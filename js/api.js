@@ -42,6 +42,7 @@
       moves: has('restocker', 'teamleader', 'supervisor') ? all.moves : [],
       sales: has('sales') ? all.sales : [],
       reports: has('scheduler', 'supervisor', 'teamleader') ? all.reports : all.reports.filter((r) => r.email === user.email),
+      feedback: has('scheduler', 'supervisor', 'teamleader') ? (all.feedback || []).map((f) => Object.assign({}, f, { token: undefined })) : [],
     };
   }
 
@@ -255,6 +256,28 @@
         if (s) s.photo = photo || '';
         save(); return { ok: true };
       },
+      requestFeedback({ site, clientName, email }) {
+        need('supervisor', 'teamleader', 'scheduler');
+        if (!site || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email || '')) throw new Error('Enter the site and a valid client email.');
+        const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        const rec = { token, site, clientName: clientName || '', clientEmail: email, requestedBy: user.name, requestedAt: new Date().toISOString(), rating: '', comment: '', request: '', submittedAt: '' };
+        (db.feedback = db.feedback || []).push(rec); save();
+        return Object.assign({}, rec, { token: undefined, link: 'feedback.html?t=' + token });
+      },
+      feedbackInfo({ t }) {
+        const f = (db.feedback || []).find((x) => x.token === t);
+        if (!f) throw new Error('This feedback link is not valid.');
+        return { site: f.site, clientName: f.clientName, done: !!f.submittedAt };
+      },
+      submitFeedback({ t, rating, comment, request, name }) {
+        const f = (db.feedback || []).find((x) => x.token === t);
+        if (!f) throw new Error('This feedback link is not valid.');
+        if (f.submittedAt) throw new Error('Thanks — feedback was already sent with this link.');
+        const r = Math.round(Number(rating));
+        if (!(r >= 1 && r <= 5)) throw new Error('Pick 1 to 5 stars.');
+        Object.assign(f, { rating: r, comment: String(comment || '').slice(0, 1000), request: String(request || '').slice(0, 1000), clientName: String(name || f.clientName || '').slice(0, 100), submittedAt: new Date().toISOString() });
+        save(); return { ok: true };
+      },
       saveStaff({ staff }) {
         need('owner');
         const i = db.staff.findIndex((x) => x.email === staff.email);
@@ -270,7 +293,7 @@
       reset() { localStorage.removeItem(KEY); db = null; init(); },
       async handle(action, data) {
         init();
-        if (!user) throw new Error('Please sign in.');
+        if (!user && ['feedbackInfo', 'submitFeedback'].indexOf(action) < 0) throw new Error('Please sign in.');
         if (!H[action]) throw new Error('Unknown action ' + action);
         await new Promise((r) => setTimeout(r, 150));
         return JSON.parse(JSON.stringify(H[action](data)));

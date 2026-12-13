@@ -365,6 +365,44 @@
     document.querySelectorAll('.tv-cols[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
   });
 
+
+  /* ------------------------------------------------------ client feedback */
+  const stars = (n) => '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);
+  const canAskFeedback = () => has('supervisor', 'teamleader', 'scheduler');
+  function feedbackCard() {
+    if (!canAskFeedback()) return '';
+    const list = (S.data.feedback || []).slice().sort((a, b) => String(b.submittedAt || b.requestedAt).localeCompare(String(a.submittedAt || a.requestedAt)));
+    const done = list.filter((f) => Number(f.rating) > 0);
+    const avg = done.length ? done.reduce((a, f) => a + Number(f.rating), 0) / done.length : 0;
+    return `<section class="card"><div class="page-head"><h2>Client feedback${done.length ? ` <span class="stars-sm" title="Average ${avg.toFixed(1)} of 5">${stars(Math.round(avg))}</span> <small class="inline muted">${avg.toFixed(1)} from ${done.length}</small>` : ''}</h2>
+      <button class="btn sm" data-act="ask-feedback">Ask a client</button></div>
+      ${list.length ? `<ul class="list">${list.slice(0, 8).map((f) => `<li><div><strong>${esc(f.clientName || f.clientEmail)}</strong> · ${esc(f.site)}
+        ${Number(f.rating) > 0 ? `<span class="stars-sm">${stars(Number(f.rating))}</span>${f.comment ? `<small>${esc(f.comment)}</small>` : ''}${f.request ? `<small><strong>Request:</strong> ${esc(f.request)}</small>` : ''}` : '<small class="muted">Sent, waiting for reply</small>'}</div>
+        <small class="inline muted">${esc(niceDate(String(f.submittedAt || f.requestedAt).slice(0, 10)))}</small></li>`).join('')}</ul>` : '<p class="empty">No feedback yet.</p>'}
+    </section>`;
+  }
+  function askFeedbackForm() {
+    const sites = [...new Set(cfg.SITES.concat((S.data.clients || []).map((c) => c.name)).filter(Boolean))];
+    const m = modal('Ask a client for feedback', `<form class="form" id="fb-form">
+      <label>Site / client<select name="site" required><option value="">Select…</option>${sites.map((s) => `<option>${esc(s)}</option>`).join('')}</select></label>
+      <div class="cols2"><label>Client name<input name="clientName" autocomplete="off"></label>
+      <label>Client email<input name="email" type="email" required autocomplete="off" placeholder="client@example.com"></label></div>
+      <div class="form-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn">Send</button></div></form>`);
+    m.querySelector('#fb-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = formData(e.target);
+      if (!f.site) return toast('Pick the site.', true);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email || '')) return toast('Check the email address.', true);
+      run('Sending…', async () => {
+        const rec = await API.call('requestFeedback', { site: f.site, clientName: f.clientName, email: f.email });
+        (S.data.feedback = S.data.feedback || []).push(rec);
+        closeModal(); render();
+        if (API.DEMO && rec.link) modal('Demo: feedback link', `<p>In demo mode no email is sent. Open the client's form here:</p><p><a class="btn" href="${esc(rec.link)}" target="_blank" rel="noopener">Open feedback form</a></p>`);
+        else toast('Feedback form sent to ' + f.email);
+      });
+    });
+  }
+
   /* -------------------------------------------------------------- views */
   const after = {};
   const VIEWS = {
@@ -413,6 +451,7 @@
         ${show.checks && urgentReports().length ? `<section class="card warn-card"><h2>Needs attention</h2>${reportList(urgentReports())}</section>` : ''}
         ${reviewCard()}
         ${show.checks ? `<section class="card"><h2>Site checks today</h2>${siteStatusTable()}</section>` : ''}
+        ${feedbackCard()}
         ${cards.length ? `<div class="grid2">${cards.join('')}</div>` : ''}`;
     },
 
@@ -426,6 +465,7 @@
         <h1 class="page-title">Site checks</h1>
         <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong></button>`).join('')}</div>
         ${reviewCard()}
+        ${feedbackCard()}
         <section class="card"><h2>Today at each site</h2>${siteStatusTable()}</section>
         <section class="card"><div class="page-head"><h2>Submitted reports</h2>
           <div class="row"><select data-act-filter="site" aria-label="Filter by site"><option value="">All sites</option>${cfg.SITES.map((s) => `<option ${s === site ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -504,7 +544,7 @@
           ${canWork ? `<section class="card"><h2>On site</h2>
             <div class="actions">
               ${assigned ? (hereIn ? `<button class="btn danger" data-act="clock" data-type="out" data-job="${esc(j.jobId)}">Clock out</button>` : `<button class="btn" data-act="clock" data-type="in" data-job="${esc(j.jobId)}" ${clock ? 'disabled title="Clock out of your other job first"' : ''}>Clock in here</button>`) : ''}
-              <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">Take geotagged photo</button>
+              <button class="btn" data-act="photo" data-job="${esc(j.jobId)}">Take photo</button>
               ${j.status !== 'Completed' ? `<button class="btn ok" data-act="signoff" data-job="${esc(j.jobId)}">Customer sign-off</button>` : ''}
             </div>
             <div class="status-row">${S.data.statuses.filter((s) => s !== 'Cancelled' || has('scheduler')).map((s) => `<button class="chip ${s === j.status ? 'on' : ''}" data-act="status" data-job="${esc(j.jobId)}" data-status="${esc(s)}">${esc(s)}</button>`).join('')}</div>
@@ -882,14 +922,14 @@
   /* ------------------------------------------------ photo + sign-off */
   function photoFlow(jobId) {
     const job = S.data.jobs.find((x) => x.jobId === jobId);
-    const m = modal('Geotagged photo', `<div class="form">
+    const m = modal('Photo', `<div class="form">
       <label>Caption (optional)<input id="ph-caption" placeholder="e.g. Kitchen before, Bathroom after"></label>
       <div class="form-actions"><button class="btn" id="ph-open">Open camera</button></div>
       <div id="ph-preview"></div></div>`, { noFocus: true });
     const take = () => run('Taking photo…', async () => {
         const where = Promise.all([Field.locate(), Field.deviceInfo()]); // find the location while the camera is open
         where.catch(() => {});
-        const blob = await Field.camera('Geotagged photo' + (job ? ' · ' + job.clientName : ''));
+        const blob = await Field.camera(job ? job.clientName : 'Photo');
         if (!blob) return;
         const [pos, dev] = await where;
         const caption = m.querySelector('#ph-caption').value.trim();
@@ -988,6 +1028,7 @@
       mailto: () => mailtoReport(id),
       'exit-preview': () => exitPreview(),
       'preview-role': () => enterPreview(b.dataset.key),
+      'ask-feedback': () => askFeedbackForm(),
       profile: () => profileForm(),
     };
     if (A[a]) A[a]();

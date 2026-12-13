@@ -76,9 +76,9 @@
         ] },
         { title: 'CLOSING INSPECTION | End of shift', showIf: { field: 'inspectionType', is: 'Closing Inspection' }, fields: [
           { id: 'closing', type: 'checklist', label: 'Closing checklist', items: CLOSING_ITEMS, options: DONE2, naItems: NA_ITEMS, required: true },
-          { id: 'notCompleted', type: 'textarea', label: 'Any not-completed items: area, reason, corrective action and person responsible', hint: 'Write None if all applicable items completed.', required: true },
-          { id: 'specialJobs', type: 'textarea', label: 'Additional / special cleaning jobs completed' },
-          { id: 'clientRequests', type: 'textarea', label: 'Client requests or complaints and follow-up required' },
+          { id: 'notCompleted', type: 'textarea', label: 'Any not-completed items: area, reason, corrective action and person responsible', hint: 'Write None if all applicable items completed.', required: true, phrases: ['None', 'Area in use – could not access', 'No supplies – restock requested', 'Equipment fault – reported', 'Reported to supervisor', 'Will finish next shift'] },
+          { id: 'specialJobs', type: 'textarea', label: 'Additional / special cleaning jobs completed', phrases: ['None', 'Spot-cleaned walls', 'Glass and windows cleaned', 'Spill cleaned up', 'Fridge cleaned out', 'Extra bins emptied'] },
+          { id: 'clientRequests', type: 'textarea', label: 'Client requests or complaints and follow-up required', phrases: ['None', 'Client asked for an extra clean', 'Complaint – re-cleaned straight away', 'Supervisor to follow up with client'] },
           { id: 'urgent', type: 'radio', label: 'Any urgent safety, damage or operational issue?', options: ['No', 'Yes — management informed', 'Yes — not yet escalated'], required: true },
           { id: 'issuePhotos', type: 'photos', kind: 'issue', label: 'Issue / damage photos', hint: 'Damaged equipment, safety hazards or incomplete cleaning tasks. Leave empty if no issues were found.' },
           { id: 'closingPhotos', type: 'photos', kind: 'closing', label: 'Closing inspection photos', hint: 'Clear photos of the completed work: toilets, kitchen, floors, bins and other relevant areas, taken this shift.', required: true },
@@ -112,14 +112,14 @@
         ] },
         { title: 'Current quantity on hand', note: 'Enter a whole number; use 0 if out of stock.', fields: [
           { id: 'counts', type: 'counts', items: STOCK_ITEMS },
-          { id: 'otherStock', type: 'textarea', label: 'Other stock items and quantities' },
+          { id: 'otherStock', type: 'textarea', label: 'Other stock items and quantities', phrases: ['None', 'Paper towels', 'Hand soap', 'Toilet paper', 'Bin liners'] },
         ] },
         { title: 'Replenishment', fields: [
-          { id: 'lowItems', type: 'textarea', label: 'Low / out-of-stock items, quantity needed and urgency', hint: 'Write None if no replenishment needed.', required: true, default: 'lowFromCounts' },
-          { id: 'damaged', type: 'textarea', label: 'Broken / damaged items and replacement quantity', hint: 'Include toilet brushes, bins, or other equipment. Write None if no damage.', required: true },
+          { id: 'lowItems', type: 'textarea', label: 'Low / out-of-stock items, quantity needed and urgency', hint: 'Write None if no replenishment needed.', required: true, default: 'lowFromCounts', phrases: ['None', 'Order this week', 'Urgent – out of stock'] },
+          { id: 'damaged', type: 'textarea', label: 'Broken / damaged items and replacement quantity', hint: 'Include toilet brushes, bins, or other equipment. Write None if no damage.', required: true, phrases: ['None', 'Toilet brush broken', 'Bin lid broken', 'Mop head worn out', 'Vacuum not working'] },
           { id: 'priority', type: 'radio', label: 'Restock priority', options: ['No order required', 'Routine', 'Within 48 hours', 'Urgent — notify management now'], required: true },
           { id: 'stockPhotos', type: 'photos', kind: 'stock', label: 'Stock / damage photos', hint: 'Current stock levels, low or out-of-stock supplies, damaged equipment or items needing replacement.' },
-          { id: 'notes', type: 'textarea', label: 'Other notes / supplier or purchasing request' },
+          { id: 'notes', type: 'textarea', label: 'Other notes / supplier or purchasing request', phrases: ['None', 'Order from usual supplier', 'Need a quote for replacement'] },
         ] },
       ],
       makeDoc: () => false,
@@ -148,7 +148,7 @@
           { id: 'work', type: 'radio', label: 'Work', options: ['All scheduled work completed', 'Partly completed', 'Unable to complete'], required: true },
           { id: 'siteStatus', type: 'radio', label: 'Site', options: ['No incident or hazard', 'Incident or hazard reported', 'Client follow up required'], required: true },
           { id: 'overall', type: 'radio', label: 'Overall result', options: ['Excellent', 'Satisfactory', 'Needs attention'], required: true },
-          { id: 'keySummary', type: 'textarea', label: 'Key summary', hint: 'The most important result, issue, or handover note (1–2 sentences).', required: true },
+          { id: 'keySummary', type: 'textarea', label: 'Key summary', hint: 'The most important result, issue, or handover note (1–2 sentences).', required: true, phrases: ['All work completed, no issues.', 'Work completed; minor issues noted.', 'Some work not completed – see exceptions.', 'Handover items for next shift.'] },
         ] },
         { title: 'Cleaner Attendance and Time Record', note: 'Filled in from today\'s clock-ins at this site. Check and adjust.', fields: [
           { id: 'attendance', type: 'table', label: 'Attendance', prefill: 'attendance', addLabel: 'Add cleaner', columns: [
@@ -217,7 +217,7 @@
             { id: 'status', label: 'Status', type: 'select', options: ['Open', 'Done'] }] },
         ] },
         { title: 'Notes for the Next Shift', fields: [
-          { id: 'nextShift', type: 'textarea', label: 'Access changes, priority areas, client expectations, staffing notes, deliveries', default: 'None' },
+          { id: 'nextShift', type: 'textarea', label: 'Access changes, priority areas, client expectations, staffing notes, deliveries', default: 'None', phrases: ['None', 'Priority: kitchen and bathrooms', 'Delivery expected', 'Access change – check with client', 'Short-staffed – adjust tasks'] },
         ] },
         { title: 'Supervisor Declaration and Sign Off', note: 'Quick completion rule: if it was not completed, explain why, record the immediate control, assign an owner, and set a due time. Manager Review is added when management reviews this report in the app.', fields: [
           { id: 'declaration', type: 'declaration', text: 'I confirm this report is accurate to the best of my knowledge, urgent matters were escalated, and the next shift or manager received the handover where required.', required: true },
@@ -250,15 +250,15 @@
           { id: 'status', type: 'radio', label: 'Status', options: ['Completed', 'Follow-up'], required: true },
         ] },
         { title: 'Service Summary', fields: [
-          { id: 'workCompleted', type: 'textarea', label: 'Work completed', hint: 'Cleaning tasks / areas serviced', required: true },
-          { id: 'result', type: 'textarea', label: 'Result / short comment', hint: '1–2 sentences on the result', required: true },
+          { id: 'workCompleted', type: 'textarea', label: 'Work completed', hint: 'Cleaning tasks / areas serviced', required: true, phrases: ['General clean of all areas', 'Bathrooms and toilets', 'Kitchen and break area', 'Floors vacuumed and mopped', 'Bins emptied', 'Glass and windows'] },
+          { id: 'result', type: 'textarea', label: 'Result / short comment', hint: '1–2 sentences on the result', required: true, phrases: ['All areas cleaned to standard.', 'Completed as agreed with the client.', 'Minor issue noted and reported.'] },
         ] },
         { title: 'Before & After Evidence', note: 'Photos from the same area and angle where possible.', fields: [
           { id: 'beforeAfter', type: 'pairs', left: 'Area / condition before', right: 'Work performed / result', required: true },
         ] },
         { title: 'Service Status / Client Comment', fields: [
           { id: 'outcome', type: 'radio', label: 'Outcome', options: ['Service completed as agreed', 'Additional work required', 'Issue reported'], required: true },
-          { id: 'comment', type: 'textarea', label: 'Comment / follow-up', default: 'No concerns reported.' },
+          { id: 'comment', type: 'textarea', label: 'Comment / follow-up', default: 'No concerns reported.', phrases: ['No concerns reported.', 'Client happy with the result.', 'Follow-up booked.'] },
         ] },
         { title: 'Concerns / Damage / Outstanding Work', fields: [
           { id: 'concerns', type: 'table', label: 'Concerns', rows: 0, addLabel: 'Add concern', columns: [
@@ -296,7 +296,7 @@
           { id: 'work', type: 'radio', label: 'Work', options: ['All scheduled tasks completed', 'Partially completed', 'Not completed'], required: true },
           { id: 'siteStatus', type: 'radio', label: 'Site', options: ['No issues', 'Issue / damage reported', 'Client action required'], required: true },
           { id: 'overall', type: 'radio', label: 'Overall result', options: ['Satisfactory', 'Needs attention'], required: true },
-          { id: 'keySummary', type: 'textarea', label: 'Key summary / client-facing note', hint: '1–2 sentences: outcome, major concern or handover.', required: true },
+          { id: 'keySummary', type: 'textarea', label: 'Key summary / client-facing note', hint: '1–2 sentences: outcome, major concern or handover.', required: true, phrases: ['All scheduled work completed; site in good condition.', 'Work completed with minor issues noted.', 'Some tasks missed – see exceptions.', 'Client action required – see below.'] },
         ] },
         { title: 'Scheduled Work Status', note: 'Summarise checklist outcomes; only explain incomplete or missed tasks.', fields: [
           { id: 'scheduled', type: 'table', label: 'Scheduled work', fixedRows: true, prefillRows: [{ frequency: 'Daily' }, { frequency: 'Weekly' }, { frequency: 'Monthly' }], columns: [
@@ -322,6 +322,7 @@
             { id: 'item', label: 'Item', type: 'stockItem' }, { id: 'concern', label: 'Concern', type: 'select', options: ['Low', 'Out', 'Faulty'] }, { id: 'action', label: 'Requested action' }] },
         ] },
         { title: 'Client Requests / Feedback', fields: [
+          { id: 'feedbackEmail', type: 'text', label: 'Email the client a feedback form', hint: 'client@example.com', email: true },
           { id: 'requests', type: 'table', label: 'Requests', rows: 0, addLabel: 'Add request', columns: [
             { id: 'request', label: 'Request / concern' }, { id: 'response', label: 'Response / commitment' }, { id: 'owner', label: 'Owner / due' }] },
         ] },
@@ -331,7 +332,7 @@
             { id: 'next', label: 'Next action' }, { id: 'owner', label: 'Owner / due' }, { id: 'status', label: 'Status', type: 'select', options: ['Open', 'Done'] }] },
         ] },
         { title: 'Notes for Next Shift / Client', fields: [
-          { id: 'notes', type: 'textarea', label: 'Additional instructions or updates', hint: 'Access changes, priority areas, scheduled work or client expectations. Write None if not applicable.', default: 'None', required: true },
+          { id: 'notes', type: 'textarea', label: 'Additional instructions or updates', hint: 'Access changes, priority areas, scheduled work or client expectations. Write None if not applicable.', default: 'None', required: true, phrases: ['None', 'Priority areas next shift', 'Access change', 'Scheduled work coming up'] },
         ] },
         { title: 'Issue Photo Reference (Optional)', note: 'Attach only relevant photos of damage, incomplete work or concerns.', fields: [
           { id: 'issuePhotos', type: 'photos', kind: 'issue', label: 'Issue photos' },
@@ -453,17 +454,18 @@
         return `<label data-field="${f.id}">${esc(f.label)}${req}<input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}${ph}></label>${dl}`;
       }
       case 'textarea':
-        return `<label data-field="${f.id}">${esc(f.label)}${req}<textarea name="${name}" rows="2"${ph}>${esc(defaultValue(f, st))}</textarea></label>`;
+        return `<label data-field="${f.id}">${esc(f.label)}${req}<textarea name="${name}" rows="2"${ph}>${esc(defaultValue(f, st))}</textarea></label>${(f.phrases || []).length ? `<div class="qp-row" aria-label="Quick phrases">${f.phrases.map((p) => `<button type="button" class="qp" data-qp="${f.id}">${esc(p)}</button>`).join('')}</div>` : ''}`;
       case 'select':
         return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}">${options(f, st).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`;
-      case 'radio': case 'checks':
+      case 'radio':
+        return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}"><option value="">Select…</option>${options(f, st).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`;
+      case 'checks':
         return `<fieldset data-field="${f.id}" class="opts"><legend>${esc(f.label)}${req}</legend><div class="opt-row">${options(f, st).map((o) =>
-          `<label class="opt"><input type="${f.type === 'radio' ? 'radio' : 'checkbox'}" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
+          `<label class="opt"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
       case 'checklist':
         return `<div class="checklist" data-field="${f.id}">${f.items.map((it, i) => {
           const opts = (f.naItems && f.naItems.includes(it)) ? DONE3 : f.options;
-          return `<div class="cl-row" data-i="${i}"><div class="cl-item">${esc(it)}${f.required ? ' <span class="req">*</span>' : ''}</div><div class="opt-row">${opts.map((o) =>
-            `<label class="opt sm ${/Not completed|Issue/.test(o) ? 'bad' : ''}"><input type="radio" name="${name}_${i}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div>
+          return `<div class="cl-row" data-i="${i}"><div class="cl-item">${esc(it)}${f.required ? ' <span class="req">*</span>' : ''}</div><select class="cl-pick" name="${name}_${i}" aria-label="${esc(it)}"><option value="">Select…</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
             ${f.notes !== false ? `<input class="cl-note hide" name="${name}_${i}_note" placeholder="Area, reason, action, person responsible">` : ''}</div>`;
         }).join('')}
           <button type="button" class="link-btn" data-fill="${f.id}" data-val="${esc(f.options[0])}">Mark all as “${esc(f.options[0])}”</button></div>`;
@@ -478,7 +480,7 @@
       }
       case 'photos':
         return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>
-          <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">Take geotagged photo</button></div>`;
+          <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">Take photo</button></div>`;
       case 'pairs':
         return `<div class="fpairs" data-field="${f.id}"><div data-pairs="${f.id}"></div>
           <button type="button" class="btn sm ghost" data-addpair="${f.id}">+ Add before/after pair</button></div>`;
@@ -515,7 +517,7 @@
 
   function updateVisibility(st) {
     st.form.querySelectorAll('section[data-show-field]').forEach((sec) => {
-      const v = (st.form.querySelector(`[name="f_${sec.dataset.showField}"]:checked`) || {}).value;
+      const v = pick(st.form, `f_${sec.dataset.showField}`);
       sec.classList.toggle('hide', v !== sec.dataset.showIs);
     });
   }
@@ -539,7 +541,7 @@
       }
       if (/^f_counts_/.test(el.name)) {
         const low = st.ctx.inventory();
-        const site = (st.form.querySelector('[name=f_site]:checked') || {}).value;
+        const site = pick(st.form, 'f_site');
         const zeros = DEFS.stock.sections[1].fields[0].items.filter((it, i) => {
           const v = st.form.querySelector(`[name=f_counts_${i}]`).value;
           if (v === '') return false;
@@ -556,6 +558,16 @@
   function onClick(st, e) {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.dataset.qp) {
+      const ta = st.form.querySelector(`[name="f_${t.dataset.qp}"]`);
+      const add = t.textContent.trim(), cur = ta.value.trim();
+      if (add === 'None' || !cur || /^none\.?$/i.test(cur)) ta.value = add;
+      else if (!cur.split(/;\s*/).includes(add)) ta.value = cur + '; ' + add;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      return;
+    }
     if (t.dataset.addrow) {
       const f = findField(st.def, t.dataset.addrow);
       t.closest('.ftable').querySelector('tbody').insertAdjacentHTML('beforeend', rowHtml(f, {}, st));
@@ -563,7 +575,7 @@
       t.closest('tr').remove();
     } else if (t.dataset.fill) {
       const f = findField(st.def, t.dataset.fill);
-      f.items.forEach((_, i) => { const r = st.form.querySelector(`[name="f_${f.id}_${i}"][value="${CSS.escape(t.dataset.val)}"]`); if (r) r.checked = true; });
+      f.items.forEach((_, i) => { const r = st.form.querySelector(`[name="f_${f.id}_${i}"]`); if (r && [...r.options].some((o) => o.value === t.dataset.val)) r.value = t.dataset.val; });
       st.form.querySelectorAll(`[data-field="${f.id}"] .cl-note`).forEach((n) => n.classList.add('hide'));
     } else if (t.dataset.snap) {
       snap(st, t.dataset.kind, '', (rec) => { st.photos[t.dataset.snap].push(rec); renderThumbs(st, t.dataset.snap); });
@@ -590,7 +602,7 @@
   function setValue(st, f, val) {
     if (!f || val === undefined || val === null) return;
     const F = st.form, n = 'f_' + f.id;
-    if (f.type === 'radio') { const r = F.querySelector(`[name="${n}"][value="${CSS.escape(val)}"]`); if (r) r.checked = true; }
+    if (f.type === 'radio') { const r = F.querySelector(`[name="${n}"]`); if (r && [...r.options].some((o) => o.value === val)) r.value = val; }
     else if (f.type === 'table') {
       if (!Array.isArray(val) || (!val.length && !f.fixedRows)) return;
       const tb = F.querySelector(`[data-field="${f.id}"] tbody`);
@@ -618,9 +630,16 @@
       <button type="button" class="icon-btn" data-delphoto="${fid}|${i}" aria-label="Remove photo">✕</button></figure>`).join('');
   }
 
+  // Value of a dropdown, or of the ticked radio button with that name.
+  function pick(F, name) {
+    const el = F.querySelector(`[name="${name}"]`);
+    if (!el) return '';
+    if (el.tagName === 'SELECT' || el.type !== 'radio') return el.value || '';
+    return (F.querySelector(`[name="${name}"]:checked`) || {}).value || '';
+  }
+
   function siteOf(st) {
-    const r = st.form.querySelector('[name=f_site]:checked') || st.form.querySelector('[name=f_site]');
-    return r ? r.value : '';
+    return pick(st.form, 'f_site');
   }
 
   // Opens the camera, stamps the photo with GPS/address/time/staff/device and uploads it straight away.
@@ -683,11 +702,11 @@
         const n = 'f_' + f.id;
         let val;
         switch (f.type) {
-          case 'radio': val = (F.querySelector(`[name="${n}"]:checked`) || {}).value || ''; break;
+          case 'radio': val = pick(F, n); break;
           case 'checks': val = [...F.querySelectorAll(`[name="${n}"]:checked`)].map((x) => x.value); break;
           case 'declaration': val = F.querySelector(`[name="${n}"]`).checked; break;
           case 'checklist':
-            val = f.items.map((it, i) => ({ item: it, value: (F.querySelector(`[name="${n}_${i}"]:checked`) || {}).value || '', note: ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() }));
+            val = f.items.map((it, i) => ({ item: it, value: pick(F, `${n}_${i}`), note: ((F.querySelector(`[name="${n}_${i}_note"]`) || {}).value || '').trim() }));
             if (f.required && val.some((x) => !x.value)) errors.push({ f, msg: `${s.title}: answer every item (${val.filter((x) => !x.value).length} left).` });
             break;
           case 'counts':
@@ -710,6 +729,7 @@
           default: { const el = F.querySelector(`[name="${n}"]`); val = el ? el.value.trim() : ''; }
         }
         if (f.required && ['text', 'textarea', 'date', 'time', 'number', 'radio', 'select'].includes(f.type) && !val) errors.push({ f, msg: `${f.label || s.title} is required.` });
+        if (f.email && val && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)) errors.push({ f, msg: 'Check the client\'s email address.' });
         if (f.type === 'declaration' && f.required && !val) errors.push({ f, msg: 'Tick the declaration to confirm.' });
         v[f.id] = val;
       });

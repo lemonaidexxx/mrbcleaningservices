@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Rate our service – MR. B Cleaning &amp; Services</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/app.css?v=10">
+  <style>
+    .fb { min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; }
+    .fb-card { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 2rem 1.6rem; width: min(480px, 100%); }
+    .fb-card h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; margin: .8rem 0 .25rem; }
+    .fb-logo { width: 64px; height: 64px; object-fit: contain; }
+    .rate { display: flex; flex-direction: row-reverse; justify-content: center; gap: .35rem; margin: 1.2rem 0 .3rem; }
+    .rate input { position: absolute; opacity: 0; pointer-events: none; }
+    .rate label { font-size: 2.6rem; line-height: 1; color: #d4d4d8; cursor: pointer; }
+    .rate input:checked ~ label, .rate label:hover, .rate label:hover ~ label { color: #f5a623; }
+    .rate input:focus-visible + label { outline: 2px solid var(--blue); border-radius: 6px; }
+    .rate-word { text-align: center; color: var(--muted); min-height: 1.4em; margin-bottom: 1rem; }
+    .fb .form-actions .btn { width: 100%; }
+  </style>
+</head>
+<body>
+<main class="fb">
+  <div class="fb-card" id="card">
+    <img class="fb-logo" src="assets/logo.png" alt="MR. B Cleaning &amp; Services">
+    <p class="muted" id="msg">Loading…</p>
+  </div>
+</main>
+<script src="js/config.js?v=10"></script>
+<script src="js/api.js?v=10"></script>
+<script>
+(async function () {
+  const card = document.getElementById('card');
+  const t = new URLSearchParams(location.search).get('t') || '';
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const logo = '<img class="fb-logo" src="assets/logo.png" alt="MR. B Cleaning &amp; Services">';
+  const show = (title, text) => { card.innerHTML = `${logo}<h1>${esc(title)}</h1><p class="muted">${esc(text)}</p>`; };
+  let info;
+  try { info = await API.call('feedbackInfo', { t }); } catch (e) { show('Link not valid', e.message); return; }
+  if (info.done) { show('Thank you!', 'Your feedback has already been received.'); return; }
+
+  const WORDS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
+  const PHRASES = ['Great job, thank you', 'Very clean', 'Some areas were missed', 'Bins not emptied', 'Please contact me'];
+  card.innerHTML = `${logo}<h1>How did we do?</h1><p class="muted">Cleaning at <strong>${esc(info.site)}</strong></p>
+    <form class="form" id="f" novalidate>
+      <fieldset class="opts"><legend class="sr-only">Your rating</legend>
+        <div class="rate">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="s${n}" value="${n}"><label for="s${n}" title="${WORDS[n]}" aria-label="${n} star${n > 1 ? 's' : ''}, ${WORDS[n]}">★</label>`).join('')}</div>
+        <p class="rate-word" id="word">Tap the stars</p></fieldset>
+      <label>Comments<textarea name="comment" rows="3" placeholder="Optional"></textarea></label>
+      <div class="qp-row">${PHRASES.map((p) => `<button type="button" class="qp">${esc(p)}</button>`).join('')}</div>
+      <label>Anything you'd like us to do next time?<textarea name="request" rows="2" placeholder="Optional"></textarea></label>
+      <label>Your name<input name="name" value="${esc(info.clientName || '')}" autocomplete="name"></label>
+      <div class="form-actions"><button class="btn">Send feedback</button></div>
+    </form>`;
+  const f = document.getElementById('f');
+  f.addEventListener('change', (e) => { if (e.target.name === 'rating') document.getElementById('word').textContent = WORDS[e.target.value]; });
+  f.addEventListener('click', (e) => {
+    const b = e.target.closest('.qp'); if (!b) return;
+    const ta = f.comment, add = b.textContent.trim(), cur = ta.value.trim();
+    if (!cur.split(/;\s*/).includes(add)) ta.value = cur ? cur + '; ' + add : add;
+    ta.focus();
+  });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const rating = (f.querySelector('[name=rating]:checked') || {}).value;
+    if (!rating) { document.getElementById('word').textContent = 'Please pick 1 to 5 stars.'; return; }
+    const btn = f.querySelector('button.btn'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      await API.call('submitFeedback', { t, rating: Number(rating), comment: f.comment.value, request: f.request.value, name: f.name.value });
+      show('Thank you!', 'Your feedback helps us keep your site spotless.');
+    } catch (err) { btn.disabled = false; btn.textContent = 'Send feedback'; document.getElementById('word').textContent = err.message; }
+  });
+})();
+</script>
+</body>
+</html>
