@@ -218,7 +218,6 @@
     const m = modal('My profile', `<div class="profile">
         ${av(u.email, u.name, 'xl')}
         <div><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small><small>${esc(u.roles.map(roleLabel).join(' + '))}</small></div></div>
-      <p class="small muted">Your photo shows next to your name for the team. Pick a clear photo of your face; it is cropped to a square.</p>
       <input type="file" accept="image/*" id="pf-file" hidden>
       <div class="form-actions">${p ? '<button type="button" class="btn ghost" id="pf-remove">Remove photo</button>' : '<button type="button" class="btn ghost" data-act="close">Close</button>'}
         <button type="button" class="btn" id="pf-pick">${p ? 'Change photo' : 'Add profile photo'}</button></div>`, { noFocus: true });
@@ -408,11 +407,8 @@
       if (show.sales) cards.push(`<section class="card"><h2>Sales, last 8 weeks</h2>${bars(weeks.map((w) => ({ label: w.label, v: w.v, note: money(w.v) })))}</section>`);
       if (show.stock) cards.push(`<section class="card"><h2>Low stock</h2>${low.length ? `<ul class="list">${low.map((i) => `<li><div><strong>${esc(i.item)}</strong><small>${esc(i.qty)} ${esc(i.unit)} left · reorder at ${esc(i.minQty)}${i.site ? ' · ' + esc(i.site) : ''}</small></div><span class="pill warn">Low</span></li>`).join('')}</ul>` : '<p class="empty">Everything is above its minimum.</p>'}</section>`);
       if (show.jobs) cards.push(`<section class="card"><h2>Latest sign-offs</h2>${signoffList(d.signoffs.slice(-5).reverse())}</section>`);
-      const combo = !own && u.roles.length > 1
-        ? `<p class="muted">You are <strong>${esc(u.roles.map(roleLabel).join(' + '))}</strong>, so this page brings together what each of your roles needs.</p>` : '';
       return `
         <h1 class="page-title">Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${esc(u.name.split(' ')[0])}</h1>
-        ${combo}
         ${k.length ? `<div class="kpis">${k.join('')}</div>` : ''}
         ${show.checks && urgentReports().length ? `<section class="card warn-card"><h2>Needs attention</h2>${reportList(urgentReports())}</section>` : ''}
         ${reviewCard()}
@@ -428,8 +424,7 @@
         .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 40);
       return `
         <h1 class="page-title">Site checks</h1>
-        <p class="muted">You are signed in as <strong>${esc(me().roles.map(roleLabel).join(', '))}</strong>. ${forms.length ? 'These are the forms for your role:' : 'Your role views reports but does not fill in these forms.'}</p>
-        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong><small>${esc(d.intro.split('.')[0])}.</small><small class="who-fills">Filled in by: ${esc(d.roles.map(roleLabel).join(', '))}</small></button>`).join('')}</div>
+        <div class="form-launch">${forms.map(([id, d]) => `<button class="launch" data-act="open-form" data-form="${id}"><strong>${esc(d.title)}</strong></button>`).join('')}</div>
         ${reviewCard()}
         <section class="card"><h2>Today at each site</h2>${siteStatusTable()}</section>
         <section class="card"><div class="page-head"><h2>Submitted reports</h2>
@@ -604,7 +599,7 @@
   function siteStatusTable() {
     const t = today();
     const cell = (r, okText) => r ? `<button class="link-btn" data-act="open-report" data-id="${esc(r.reportId)}">${r.urgent ? '⚠ ' : r.issues ? '• ' : '✓ '}${esc(okText(r))}</button>` : '<span class="pill warn">Not done</span>';
-    return `<div class="table-wrap"><table><thead><tr><th>Site</th><th>Opening check<small class="block muted">Team Leader</small></th><th>Closing inspection<small class="block muted">Team Leader</small></th><th>Shift report<small class="block muted">Site Supervisor</small></th><th>Client report<small class="block muted">Supervisor → Manager</small></th><th>Last stock count</th></tr></thead><tbody>
+    return `<div class="table-wrap"><table><thead><tr><th>Site</th><th>Opening check</th><th>Closing inspection</th><th>Shift report</th><th>Client report</th><th>Last stock count</th></tr></thead><tbody>
       ${cfg.SITES.map((s) => {
         const open = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Opening Check' && r.date === t);
         const close = lastReport(s, (r) => r.type === 'inspection' && r.title === 'Closing Inspection' && r.date === t);
@@ -636,7 +631,6 @@
     const q = reviewQueue(), s = toSend();
     if (!canReview()) return '';
     return `<section class="card ${q.length ? 'warn-card' : ''}"><h2>Waiting for your review (${q.length})</h2>
-      <p class="small muted">Supervisor shift reports, client reports, service reports and urgent checks. Open one to review it${isOwner() ? '' : ' (you cannot review your own)'}.</p>
       ${q.length ? reportList(q) : '<p class="empty">Nothing waiting.</p>'}
       ${s.length ? `<h3 class="rsec">Reviewed, ready to send to the client (${s.length})</h3>${reportList(s)}` : ''}</section>`;
   }
@@ -684,7 +678,7 @@
       <div class="actions">
         ${mayReview && !r.reviewedBy ? `<button class="btn ok" data-act="review-report" data-id="${esc(r.reportId)}">Review this report</button>` : ''}
         ${canReview() && clientFacing && r.reviewedBy && !r.sentAt ? `<button class="btn" data-act="send-report" data-id="${esc(r.reportId)}">Mark as sent to client</button>` : ''}
-        ${canReview() && own && !isOwner() && !r.reviewedBy ? '<small class="muted">Another supervisor or the manager must review your own report.</small>' : ''}
+        ${canReview() && own && !isOwner() && !r.reviewedBy ? '<small class="muted">Waiting for another reviewer.</small>' : ''}
       </div></section>`;
     modal(`${r.title} · ${r.site}`, `<p><strong>${esc(niceDate(r.date))}</strong> · ${esc(r.name)} · submitted ${esc(niceTime(r.timestamp))}${r.urgent ? ' · <span class="pill warn">Urgent</span>' : ''} · <span class="pill">${esc(reviewState(r))}</span></p>
       <p>${esc(r.summary)}</p>
@@ -889,7 +883,6 @@
   function photoFlow(jobId) {
     const job = S.data.jobs.find((x) => x.jobId === jobId);
     const m = modal('Geotagged photo', `<div class="form">
-      <p class="muted">The photo gets a bar with the address, GPS, accuracy, date and time, your name and this device. You'll see it before it's saved.</p>
       <label>Caption (optional)<input id="ph-caption" placeholder="e.g. Kitchen before, Bathroom after"></label>
       <div class="form-actions"><button class="btn" id="ph-open">Open camera</button></div>
       <div id="ph-preview"></div></div>`, { noFocus: true });

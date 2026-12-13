@@ -62,6 +62,7 @@
       icon: '✔',
       roles: ['teamleader', 'supervisor'],
       intro: 'Complete the OPENING check at shift start and the CLOSING inspection before leaving. Record actual conditions; do not mark incomplete work as completed. Report urgent safety issues to management immediately.',
+      cautions: ['Record the actual site condition.', 'Do not mark incomplete work as completed.', 'Report urgent safety issues to management straight away.'],
       sections: [
         { title: 'Inspection details', fields: [
           { id: 'teamLeader', type: 'text', label: 'Team Leader', default: 'me', readonly: true },
@@ -102,6 +103,7 @@
       icon: '▤',
       roles: ['teamleader', 'restocker', 'supervisor'],
       intro: 'Count stock on hand; record any damaged items and replenishment requests. Submit weekly or whenever supplies need ordering.',
+      cautions: ['Count what is actually on hand.', 'Record damaged items and what needs replacing.'],
       sections: [
         { title: 'Count details', fields: [
           { id: 'teamLeader', type: 'text', label: 'Team Leader', default: 'me', readonly: true },
@@ -131,6 +133,7 @@
       icon: '☰',
       roles: ['supervisor'],
       intro: 'Complete at the end of every shift. Tick completed items, record exceptions, attach clear evidence, and identify anything the next supervisor must follow up.',
+      cautions: ['Record any exceptions with photo evidence.', 'Hand over anything the next supervisor must follow up.', 'Escalate urgent matters before you leave.'],
       sections: [
         { title: 'Report Details', fields: [
           { id: 'site', type: 'radio', label: 'Site or client', optionsFrom: 'sites', required: true },
@@ -236,6 +239,7 @@
       icon: '★',
       roles: ['supervisor', 'teamleader', 'cleaner'],
       intro: 'Client-facing service evidence: brief comments and clear before-and-after photos.',
+      cautions: ['Keep comments short and client-ready.', 'Before and after photos must show the same area.'],
       sections: [
         { title: 'Service Details', fields: [
           { id: 'site', type: 'text', label: 'Client / site', list: 'sitesAndClients', required: true },
@@ -278,6 +282,7 @@
       icon: '✉',
       roles: ['supervisor'],
       intro: 'Client-facing summary, prepared from the daily inspection and scheduled-task checklists. Do not copy the full checklist: if a task was missed or an issue found, record the reason, action taken, responsible person and follow-up date.',
+      cautions: ['Check every filled-in answer is correct.', 'For anything missed: give the reason, action, person responsible and follow-up date.', 'This report goes to the client after review.'],
       autofill: true,
       sections: [
         { title: 'Report Details', fields: [
@@ -400,12 +405,10 @@
     const def = DEFS[type];
     const st = { def, type, ctx, reportId: 'R-' + new Date().toLocaleDateString('en-CA').replace(/-/g, '').slice(2) + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(), photos: {}, pairs: {}, pads: {} };
     const body = `<form class="form report-form" novalidate>
-      <p class="muted">${esc(def.intro)}</p>
-      ${def.autofill ? '<div class="autofill-bar"><button type="button" class="btn" data-autofill="1">Fill in from today\'s site checks</button><small>Uses the closing inspection, supervisor shift report and stock levels for the site and date below. Check everything before you submit.</small></div>' : ''}
+      ${def.autofill ? '<div class="autofill-bar"><button type="button" class="btn" data-autofill="1">Fill in from today\'s site checks</button></div>' : ''}
       ${def.sections.map((s, i) => `<section class="fsec" data-sec="${i}" ${s.showIf ? `data-show-field="${s.showIf.field}" data-show-is="${esc(s.showIf.is)}"` : ''}>
-        <h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}
+        <h3><span class="num">${i + 1}</span>${esc(s.title)}</h3>
         ${s.fields.map((f) => fieldHtml(f, st)).join('')}</section>`).join('')}
-      <p class="small muted">Saved with this report: your name, time, GPS location and this device's details. Ref ${esc(st.reportId)}</p>
       <div class="form-actions sticky"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn ok">Submit ${esc(def.title)}</button></div></form>`;
     const m = ctx.modal(def.title, body, { wide: true, noFocus: true, full: true });
     const form = m.querySelector('form');
@@ -441,20 +444,20 @@
 
   function fieldHtml(f, st) {
     const req = f.required ? ' <span class="req" aria-hidden="true">*</span>' : '';
-    const hint = f.hint ? `<small>${esc(f.hint)}</small>` : '';
+    const ph = f.hint ? ` placeholder="${esc(f.hint)}"` : '';
     const name = 'f_' + f.id;
     switch (f.type) {
       case 'text': case 'date': case 'time': case 'number': {
         const list = f.list ? ` list="dl_${f.id}"` : '';
         const dl = f.list ? `<datalist id="dl_${f.id}">${st.ctx.sitesAndClients().map((s) => `<option>${esc(s)}</option>`).join('')}</datalist>` : '';
-        return `<label data-field="${f.id}">${esc(f.label)}${req}${hint}<input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}></label>${dl}`;
+        return `<label data-field="${f.id}">${esc(f.label)}${req}<input type="${f.type}" name="${name}" value="${esc(defaultValue(f, st))}" ${f.readonly ? 'readonly' : ''}${list}${ph}></label>${dl}`;
       }
       case 'textarea':
-        return `<label data-field="${f.id}">${esc(f.label)}${req}${hint}<textarea name="${name}" rows="2">${esc(defaultValue(f, st))}</textarea></label>`;
+        return `<label data-field="${f.id}">${esc(f.label)}${req}<textarea name="${name}" rows="2"${ph}>${esc(defaultValue(f, st))}</textarea></label>`;
       case 'select':
         return `<label data-field="${f.id}">${esc(f.label)}${req}<select name="${name}">${options(f, st).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`;
       case 'radio': case 'checks':
-        return `<fieldset data-field="${f.id}" class="opts"><legend>${esc(f.label)}${req}</legend>${hint}<div class="opt-row">${options(f, st).map((o) =>
+        return `<fieldset data-field="${f.id}" class="opts"><legend>${esc(f.label)}${req}</legend><div class="opt-row">${options(f, st).map((o) =>
           `<label class="opt"><input type="${f.type === 'radio' ? 'radio' : 'checkbox'}" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
       case 'checklist':
         return `<div class="checklist" data-field="${f.id}">${f.items.map((it, i) => {
@@ -474,16 +477,16 @@
           ${f.fixedRows ? '' : `<button type="button" class="btn sm ghost" data-addrow="${f.id}">+ ${esc(f.addLabel || 'Add row')}</button>`}</div>`;
       }
       case 'photos':
-        return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>${hint}
+        return `<div class="fphotos" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div>
           <div class="thumbs" data-thumbs="${f.id}"></div><button type="button" class="btn sm" data-snap="${f.id}" data-kind="${esc(f.kind)}">Take geotagged photo</button></div>`;
       case 'pairs':
-        return `<div class="fpairs" data-field="${f.id}"><div data-pairs="${f.id}"></div>${f.required ? '<small>At least one before and after photo is required.</small>' : ''}
+        return `<div class="fpairs" data-field="${f.id}"><div data-pairs="${f.id}"></div>
           <button type="button" class="btn sm ghost" data-addpair="${f.id}">+ Add before/after pair</button></div>`;
       case 'signature':
         return `<div class="sig-wrap" data-field="${f.id}"><div class="flabel">${esc(f.label)}${req}</div><canvas data-sig="${f.id}" class="sigpad" aria-label="Signature pad"></canvas>
           <button type="button" class="link-btn" data-clearsig="${f.id}">Clear signature</button></div>`;
       case 'declaration':
-        return `<label class="check decl" data-field="${f.id}"><input type="checkbox" name="${name}"> <span>${esc(f.text)}${req}</span></label>`;
+        return `<label class="check decl hide" data-field="${f.id}"><input type="checkbox" name="${name}"> <span>${esc(f.text)}${req}</span></label>`;
       default: return '';
     }
   }
@@ -637,6 +640,38 @@
     });
   }
 
+
+  // The form's instructions and declaration are shown once, as a prompt, right before submitting.
+  function confirmBeforeSubmit(st) {
+    return new Promise((resolve) => {
+      const def = st.def;
+      const tips = (def.cautions || String(def.intro || '').split(/(?<=\.)\s+/)).map((t) => t.trim()).filter(Boolean);
+      const decls = [];
+      def.sections.forEach((s, i) => { const sec = st.form.querySelector('[data-sec="' + i + '"]'); if (sec && sec.classList.contains('hide')) return; s.fields.forEach((f) => { if (f.type === 'declaration') decls.push(f); }); });
+      const w = document.createElement('div');
+      w.className = 'modal-wrap confirm-wrap';
+      w.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="cf-title">
+        <div class="modal-head"><h2 id="cf-title">Before you submit</h2></div>
+        <div class="modal-body">
+          <ul class="cf-list">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}<li>Your name, the time, your GPS location and this device are saved with the report.</li></ul>
+          ${decls.map((f) => `<label class="cf-decl"><input type="checkbox" class="cf-ok"><span>${esc(f.text)}</span></label>`).join('')}
+          <div class="form-actions"><button type="button" class="btn ghost cf-back">Go back</button><button type="button" class="btn ok cf-go">Submit</button></div>
+        </div></div>`;
+      document.body.appendChild(w);
+      const go = w.querySelector('.cf-go'), oks = [...w.querySelectorAll('.cf-ok')];
+      const sync = () => { go.disabled = oks.some((c) => !c.checked); };
+      oks.forEach((c) => c.addEventListener('change', sync));
+      sync();
+      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(false); } };
+      document.addEventListener('keydown', onKey, true);
+      function done(ok) { document.removeEventListener('keydown', onKey, true); w.remove(); resolve(ok); }
+      w.querySelector('.cf-back').onclick = () => done(false);
+      go.onclick = () => done(true);
+      w.addEventListener('click', (e) => { if (e.target === w) done(false); });
+      (oks[0] || go).focus();
+    });
+  }
+
   /* --------------------------------------------------------- collect + submit */
   function collect(st) {
     const v = {}, errors = [];
@@ -709,13 +744,16 @@
   }
 
   async function submit(st) {
-    const { v, errors } = collect(st);
+    const errors = collect(st).errors.filter((e) => e.f.type !== 'declaration');
     if (errors.length) {
       const el = st.form.querySelector(`[data-field="${errors[0].f.id}"]`);
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('invalid'); setTimeout(() => el.classList.remove('invalid'), 2500); }
       st.ctx.toast(errors[0].msg, true);
       return;
     }
+    if (!(await confirmBeforeSubmit(st))) return;
+    st.form.querySelectorAll('section:not(.hide) .decl input').forEach((c) => { c.checked = true; });
+    const { v } = collect(st);
     const def = st.def;
     await st.ctx.run('Submitting report…', async () => {
       const [pos, dev] = await Promise.all([position().catch(() => ({ lat: 0, lng: 0, accuracy: 0, address: '' })), Field.deviceInfo()]);

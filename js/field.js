@@ -110,7 +110,7 @@
       wrap.setAttribute('role', 'dialog');
       wrap.setAttribute('aria-modal', 'true');
       wrap.setAttribute('aria-label', 'Camera');
-      wrap.innerHTML = '<div class="cam-top"><strong></strong><small>Photos are taken with the camera only, then stamped with location and time.</small></div>' +
+      wrap.innerHTML = '<div class="cam-top"><strong></strong></div>' +
         '<div class="cam-view"><video playsinline autoplay muted></video><p class="cam-wait">Starting camera…</p></div>' +
         '<div class="cam-bar"><button type="button" class="btn ghost cam-cancel">Cancel</button>' +
         '<button type="button" class="cam-shoot" aria-label="Take photo"></button>' +
